@@ -120,6 +120,14 @@ OS9:free /d1
 
 Level 1 のイメージと、以前に作った Level 2 のイメージには `/d1` がありません（`ERROR #221` になります）。rs6809 で `python3 scripts/build-level2-disk.py --tools` を実行し、Level 2 のイメージを作り直してください。古いイメージは上書きされるので、必要なファイルは先に取り出しておきます。自分のファイルを `/d1` に置いておけば、システムを作り直しても消えません。
 
+**NitrOS-9 で ku と TurboKu を使う：** Level 2 でも、FUZIX と同じプログラムがそのまま動きます。NitrOS-9 はリリースに入っていないので、ディスクは rs6809 と [turboku](https://github.com/jl1nie/turboku) を使って自分で作ります。作り方は [OS9.md](https://github.com/jl1nie/turboku/blob/main/docs/ja/OS9.md) にあります。1 枚の SD カードに FUZIX と両方を入れることもでき、最初のプロンプトで `NITROS9` か `FUZIX` と打って選びます。
+
+```text
+OS9:chd /d1/examples
+OS9:tku hello.ku
+OS9:kur hello
+```
+
 **Files** では、NitrOS-9 のイメージの中を見たり、PC との間でファイルをコピーしたりできます。2 台目のディスクでも使えます。先に Stop でマシンを止めてください。FUZIX のディスクの中は見られません。
 
 ## 5. うまくいかないとき
