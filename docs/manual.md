@@ -120,6 +120,14 @@ OS9:free /d1
 
 `/d1` is not there on Level 1 images and on Level 2 images made earlier (`ERROR #221`): make a new Level 2 image in rs6809 with `python3 scripts/build-level2-disk.py --tools`. It replaces the old image, so copy your files out first. With your files on `/d1`, a new system image does not touch them.
 
+**ku and TurboKu on NitrOS-9.** They run on Level 2, too, with the same programs as on FUZIX. NitrOS-9 is not in the release, so you make that disk yourself, with rs6809 and [turboku](https://github.com/jl1nie/turboku): its [OS9.md](https://github.com/jl1nie/turboku/blob/main/OS9.md) tells how. One SD card can have it and FUZIX; `NITROS9` or `FUZIX` at the first prompt chooses.
+
+```text
+OS9:chd /d1/examples
+OS9:tku hello.ku
+OS9:kur hello
+```
+
 **Files** shows what is in a NitrOS-9 image and copies files to and from the PC, for the second disk too. Stop the machine first. It cannot look into FUZIX disks.
 
 ## 5. When something is wrong
