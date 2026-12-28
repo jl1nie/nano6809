@@ -27,9 +27,13 @@ same release:
   ./tn20k --disk fuzix6809-system.img --disk2 fuzix6809-games.img
 The manual: https://github.com/jl1nie/rs6809-fpga/blob/main/docs/manual.md
 
-NitrOS-9 is not included; see "Disk images" in the README of the project.
+NitrOS-9 is not included, but tn20k-gui makes a disk of it, with BASIC09 and
+TurboKu: the cog, "Make a NitrOS-9 disk...". It downloads 2.3 MB with curl. The
+dialog says where from, and what is known of the licences.
 
 Licence: GPL-3.0-or-later (LICENSES/GPL-3.0.txt), source at the address above.
+In tn20k-gui: LWTOOLS' assembler, (C) William Astle, GPL-3.0-or-later, source in
+host/lwasm; the ku compiler and TurboKu, MIT, LICENSES/TURBOKU-LICENSE.txt.
 The Rust crates inside: LICENSES/THIRD-PARTY.txt. Console font: Spleen,
 LICENSES/spleen.txt.
 

@@ -20,6 +20,7 @@ DIST=${DIST:-dist}
 FS=impl/pnr/rs6809fpga_6809.fs
 [ -z "$(git status --porcelain)" ] || { echo "commit first: the release names its source" >&2; exit 1; }
 [ -z "$(git -C "$TURBOKU" status --porcelain)" ] && [ -n "$(git -C "$TURBOKU" branch -r --contains HEAD)" ] || { echo "commit and push $TURBOKU first: the release names its source" >&2; exit 1; }
+[ "$(tr -d '\r' < host/nitros9/turboku.commit)" = "$(git -C "$TURBOKU" rev-parse HEAD)" ] || { echo "host/nitros9/turboku.dsk is of another commit of $TURBOKU: run tools/turboku-dsk.sh and commit it" >&2; exit 1; }
 # FUZIX must come from the files here
 for f in build.sh split.py Dockerfile multicomp09.patch; do
 	tar xzOf "$FUZIX_OUT/fuzix6809-source.tar.gz" fuzix6809-source/$f | cmp - fuzix6809/$f

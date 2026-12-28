@@ -28,4 +28,12 @@ TURBOKU-LICENSE.txt. Source: https://github.com/jl1nie/turboku at commit
 The C programs in /usr/src/ku/race/c are from there too (MIT), linked with
 FUZIX's library (LGPL-2), whose source is in fuzix6809-source.tar.gz.
 
+In tn20k-gui, for "Make a NitrOS-9 disk...":
+- LWTOOLS' assembler, lwasm 4.25: (C) William Astle, GPL-3.0-or-later. Its
+  source is in host/lwasm at the tag above; https://www.lwtools.ca
+- The ku compiler and TurboKu for NitrOS-9: MIT, as above; the commit is in
+  host/nitros9/turboku.commit.
+NitrOS-9 and BASIC09 are not in it: it downloads them from
+https://github.com/kyo-ta04/nitros9-basic09-starter-kit when it is told to.
+
 In the programs: Rust crates, each under its own licence, THIRD-PARTY.txt.

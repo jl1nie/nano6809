@@ -169,11 +169,11 @@ impl Iss {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Runs until the text comes, at most for so many seconds of the machine.
-    fn wait(iss: &mut Iss, what: &str, secs: u64) -> String {
+    pub(crate) fn wait(iss: &mut Iss, what: &str, secs: u64) -> String {
         let mut all = String::new();
         for _ in 0..secs * 100 {
             all += &String::from_utf8_lossy(&iss.run(iss.hz / 100).unwrap());

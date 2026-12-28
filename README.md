@@ -68,7 +68,9 @@ The same with the command line: `tn20k --save-flash before.bin`, then `tn20k --w
 
 FUZIX for the 6809 machine is in the release, with its source; `sh fuzix6809/build.sh OUTDIR` makes it from upstream's (in docker, about a minute). It is FUZIX's Multicomp09 port with one patch, `fuzix6809/multicomp09.patch`. `tools/make-release.sh` puts ku and TurboKu on that disk with `demo/disk.sh` of [turboku](https://github.com/jl1nie/turboku).
 
-NitrOS-9 carries no explicit licence, so it is not in the release. A Level 1 disk with BASIC09 is in the [NitrOS-9 kit](https://raw.githubusercontent.com/kyo-ta04/nitros9-basic09-starter-kit/bf60370cfa180636cde3ee305d089d94872de82a/nitros9-runtime/NOS9_mc09_basic09.dsk); the Level 2 disk is built in rs6809 with `python3 scripts/build-level2-disk.py --tools`.
+NitrOS-9 is not in the release. `tn20k-gui` makes a disk of it on your computer, Level 2 with BASIC09, ku and TurboKu: **Make a NitrOS-9 disk…** in the settings. It downloads NitrOS-9's source and BASIC09 from the [NitrOS-9 kit](https://github.com/kyo-ta04/nitros9-basic09-starter-kit) at a fixed commit, checks them, and assembles NitrOS-9 with LWTOOLS' assembler, which is built in. The NitrOS-9 project names the GPL version 2 as its licence, but it continues Microware's OS-9, and BASIC09 says "all rights reserved": we found no permission to pass that on, so do not give the disk to others. The same disk with Microware C, but without TurboKu, is built in rs6809 with `python3 scripts/build-level2-disk.py --tools`.
+
+What `tn20k-gui` has for this is in `host/nitros9` (the list of the files and what is changed in them) and `host/lwasm`. `tools/turboku-dsk.sh` renews the ku compiler and TurboKu there; `TN20K_KIT=https cargo test --features gui nitros9` makes the disk, boots it and compiles on it.
 
 ## Building
 
@@ -159,6 +161,7 @@ It is a terminal, a VT100 with its line drawing set (`ESC ( 0`), in the font of 
 - Images of the same name are told apart by their directory and date. When a file is replaced, by a new build for example, the list follows; a machine that still runs from the old file says so, and **Boot** or **Reset** takes the new one.
 - **Fill in the date and time** in the settings answers the questions of NitrOS-9 and FUZIX at a boot with the PC's time. It is off at first: they are then yours to answer.
 - **Look inside…** at an image with a NitrOS-9 disk: **Put files into the image…** copies files of the PC into the folder shown (or drop them on the window); tick files to save them on the PC or to delete them. A click opens a folder. Line ends of texts are converted (OS-9 uses CR). The image the machine is using is locked; stop first. The changes go straight into the file: work on a copy.
+- **Make a NitrOS-9 disk…** downloads what is needed, makes the disk where you say, and boots it: see [Disk images](#disk-images). It needs `curl`, which Windows 10 and macOS have. The disk is 1 MB with about half of it free; a second disk gives more room.
 - **New empty disk…**, in the choice of the second disk, makes one for NitrOS-9 (`--new-disk`).
 - **Emulator**, at the top of the settings, runs the same images without a board, on the CPU and the Multicomp of [rs6809](https://github.com/jl1nie/rs6809). It is about as fast as the board (6.5 MHz of a real 6809); the clock goes from 1 to 200 MHz, also while it runs, and the timer stays at 50 Hz. It has no SD card and no ICE: for that use rs6809 itself.
 - Also in the settings: the colour (amber, green, or the white of a VT100), the port and its speed, and writing the board's flash.
@@ -302,5 +305,7 @@ The simulated UART runs at 1 Mbaud (32 clocks per bit) and the 68000 boot ROM ha
 ## License
 
 The console font (`common/font8x16.hex`) is Spleen, BSD-2-Clause (`common/LICENSE.spleen`).
+
+The assembler in `host/lwasm` is LWTOOLS 4.25 (William Astle), GPL-3.0-or-later. `host/nitros9/turboku.dsk` is [turboku](https://github.com/jl1nie/turboku), MIT.
 
 GPL-3.0 (see [LICENSE](LICENSE)): the CPU cores (cpu09p, fx68k) and MiSTeryNano's SD controller (`sd_rw.v`, `sdcmd_ctrl.v`) are GPL-3.0, and the SD card model in `sim/sdcard.h` is adapted from MiSTeryNano's. Grant Searle's Multicomp files and Neal Crook's mem_mapper2 are not GPL-compatible and are not used; the Multicomp devices were written from rs6809's specification. rs6809 itself stays under the MIT license.

@@ -47,6 +47,7 @@ jobs:
           cp ../tools/release-readme-unix.txt "$N/README.txt"
           cp ../LICENSE "$N/LICENSES/GPL-3.0.txt"
           cp ../common/LICENSE.spleen "$N/LICENSES/spleen.txt"
+          cp nitros9/turboku.LICENSE "$N/LICENSES/TURBOKU-LICENSE.txt"
           python3 ../tools/licenses.py ${{ matrix.target }} > "$N/LICENSES/THIRD-PARTY.txt"
           if [ "$RUNNER_OS" = macOS ]; then
             # does not run here; Apple silicon only starts signed programs

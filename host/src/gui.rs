@@ -5,6 +5,7 @@ mod engine;
 mod flashui;
 mod iss;
 mod look;
+mod nitros9;
 
 use chrono::{Datelike, Timelike};
 use eframe::egui::{self, vec2, Color32, Key, RichText};
@@ -399,6 +400,7 @@ struct Options {
     clock: bool,
     emulator: bool,
     flash: bool,
+    nitros9: bool,
     port: Option<String>,
     ice_port: u16,
     /// NITROS9 or FUZIX, for an image with both.
@@ -436,6 +438,8 @@ struct App {
     ask: Option<Ask>,
     flash: Option<flashui::Dialog>,
     board: flashui::Board,
+    /// Making a NitrOS-9 disk.
+    nitros9: Option<nitros9::Dialog>,
     message: Option<(bool, String)>,
     /// Images changed here since the machine last booted: it must not go on
     /// with what it remembers of them.
@@ -515,6 +519,7 @@ impl App {
             ask: None,
             flash: o.flash.then(|| flashui::Dialog::new(flashui::Board::default())),
             board: flashui::Board::default(),
+            nitros9: o.nitros9.then(nitros9::Dialog::default),
             message: (!moved.is_empty()).then(|| (true, format!("{}: {}", "Not where it was, so the one beside this program is in the list now", moved.join(", ")))),
             stale: BTreeSet::new(),
             replaced: false,
@@ -714,22 +719,41 @@ impl App {
     }
 
     fn make_disk(&mut self, to: PathBuf) {
+        let r = self.put_disk(to, &new_disk());
+        self.say(r.map(|()| "An empty NitrOS-9 disk of 4 MB is made: it is /d1, the second disk.".into()));
+    }
+
+    /// Write a new image, and into the list with it.
+    fn put_disk(&mut self, to: PathBuf, data: &[u8]) -> Result<(), String> {
         // the dialog asked before an old file is replaced
         let p = to.to_string_lossy().into_owned();
         if self.busy().contains(&p) {
-            return self.say(Err("cannot write over the image in use".into()));
+            return Err("cannot write over the image in use".into());
         }
-        match std::fs::write(&to, new_disk()) {
-            Ok(()) => {
-                self.stale.insert(p.clone());
-                self.items.retain(|i| i.path != p);
-                self.browser = Browser::default();
-                self.chosen = self.chosen.filter(|i| *i < self.items.len());
-                self.add(vec![to]);
-                self.say(Ok("An empty NitrOS-9 disk of 4 MB is made: it is /d1, the second disk.".into()));
-            }
-            Err(e) => self.say(Err(format!("{}: {e}", to.display()))),
+        std::fs::write(&to, data).map_err(|e| format!("{}: {e}", to.display()))?;
+        self.stale.insert(p.clone());
+        self.items.retain(|i| i.path != p);
+        self.browser = Browser::default();
+        self.chosen = self.chosen.filter(|i| *i < self.items.len());
+        self.add(vec![to]);
+        Ok(())
+    }
+
+    /// The dialog that makes a NitrOS-9 disk; then that starts.
+    fn nitros9(&mut self, ctx: &egui::Context, state: State) {
+        let Some(mut d) = self.nitros9.take() else { return };
+        match d.show(ctx, &mut self.iss, state == State::Idle) {
+            Some(nitros9::Done::Closed) => {}
+            None => self.nitros9 = Some(d),
+            Some(nitros9::Done::Made(to, data)) => match self.put_disk(to, &data) {
+                Ok(()) => self.start(true),
+                Err(e) => {
+                    d.fail(e);
+                    self.nitros9 = Some(d);
+                }
+            },
         }
+        self.fit();
     }
 
     // files
@@ -1005,11 +1029,19 @@ impl App {
         let idle = state == State::Idle;
         look::section(ui, "System", |ui| self.system(ui));
         let mut add = false;
-        let button = |ui: &mut egui::Ui| add = ui.button("Add an image…").on_hover_text("NitrOS-9 or FUZIX, .img or .dsk; or drop the file on this window").clicked();
+        let mut make = false;
+        let button = |ui: &mut egui::Ui| {
+            add = ui.button("Add an image…").on_hover_text("NitrOS-9 or FUZIX, .img or .dsk; or drop the file on this window").clicked();
+            make = ui.button("Make a NitrOS-9 disk…").on_hover_text("Level 2 with BASIC09 and TurboKu, from the internet").clicked();
+        };
         look::section_with(ui, "Boot from", button, |ui| {
             self.disks(ui, busy);
             self.image(ui);
         });
+        if make {
+            self.nitros9 = Some(nitros9::Dialog::default());
+            self.over = Over::Nothing;
+        }
         if add {
             if let Some(p) = rfd::FileDialog::new().add_filter("Disk images", &["img", "dsk", "os9"]).add_filter("*", &["*"]).pick_files() {
                 self.add(p);
@@ -1318,7 +1350,7 @@ impl App {
 
     fn dropped(&mut self, ctx: &egui::Context, busy: &[String]) {
         let paths: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
-        if paths.is_empty() || self.ask.is_some() || self.flash.is_some() {
+        if paths.is_empty() || self.ask.is_some() || self.flash.is_some() || self.nitros9.is_some() {
             return;
         }
         let image = |p: &PathBuf| p.extension().is_some_and(|e| ["img", "dsk", "os9"].iter().any(|x| e.eq_ignore_ascii_case(x)));
@@ -1360,6 +1392,7 @@ impl eframe::App for App {
         });
         self.dialog(&ctx, state, busy);
         self.question(&ctx);
+        self.nitros9(&ctx, state);
         if let Some(d) = &mut self.flash {
             // half a design in the flash is of no use: finish first
             if d.busy() && ctx.input(|i| i.viewport().close_requested()) {
@@ -1411,7 +1444,7 @@ impl eframe::App for App {
 
 /// tn20k-gui [IMAGE] and, mainly for tests, the options below.
 fn options() -> Result<Options, String> {
-    let mut o = Options { image: None, disk2: None, start: false, discard: false, files: false, settings: false, clock: false, emulator: false, flash: false, port: None, ice_port: 6820, boot: None, color: None, typed: None, screenshot: None, after: 10.0 };
+    let mut o = Options { image: None, disk2: None, start: false, discard: false, files: false, settings: false, clock: false, emulator: false, flash: false, nitros9: false, port: None, ice_port: 6820, boot: None, color: None, typed: None, screenshot: None, after: 10.0 };
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         let mut value = || args.next().ok_or(format!("{a} needs a value"));
@@ -1423,6 +1456,7 @@ fn options() -> Result<Options, String> {
             "--emulator" => o.emulator = true,
             "--settings" => o.settings = true,
             "--flash" => o.flash = true,
+            "--nitros9" => o.nitros9 = true,
             "--disk2" => o.disk2 = Some(value()?),
             "--port" => o.port = Some(value()?),
             "--ice-port" => o.ice_port = value()?.parse().map_err(|_| "--ice-port: a TCP port")?,
@@ -1439,6 +1473,10 @@ fn options() -> Result<Options, String> {
 }
 
 fn main() -> eframe::Result {
+    // this program again, for nitros9.rs
+    if std::env::args().nth(1).as_deref() == Some("--lwasm") {
+        nitros9::assembler(std::env::args().skip(2));
+    }
     let o = options().unwrap_or_else(|e| {
         eprintln!("tn20k-gui: {e}");
         std::process::exit(2);
@@ -1491,7 +1529,7 @@ mod tests {
     }
 
     fn window(image: &Path, port: Option<String>, files: bool) -> Harness<'static, App> {
-        let o = Options { image: Some(image.to_str().unwrap().into()), disk2: None, start: !files, discard: false, files, settings: false, clock: false, emulator: false, flash: false, port, ice_port: 0, boot: None, color: None, typed: None, screenshot: None, after: 0.0 };
+        let o = Options { image: Some(image.to_str().unwrap().into()), disk2: None, start: !files, discard: false, files, settings: false, clock: false, emulator: false, flash: false, nitros9: false, port, ice_port: 0, boot: None, color: None, typed: None, screenshot: None, after: 0.0 };
         Harness::builder().with_size([1100.0, 640.0]).build_eframe(|cc| App::new(cc, o))
     }
 
@@ -2022,6 +2060,56 @@ mod tests {
         assert_eq!(h.state().mhz, iss::BOARD_MHZ);
         click(&mut h, "Close");
         click(&mut h, "Stop");
+        drop(h);
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    /// Without the kit it only fails, and says so: see nitros9.rs for TN20K_KIT.
+    #[test]
+    fn a_nitros9_disk_is_made_and_starts() {
+        let d = temp("nitros9");
+        let mut h = window(&d.join("none.dsk"), Some("tcp:127.0.0.1:1".into()), true);
+        h.run_steps(3);
+        click(&mut h, "Close");
+        click(&mut h, "Settings");
+        click(&mut h, "Make a NitrOS-9 disk…");
+        assert!(h.query_by_label("Add an image…").is_none(), "the settings are still there");
+        click(&mut h, "Emulator");
+        assert!(h.state().iss);
+        let (ctx, to) = (h.ctx.clone(), d.join("made.dsk"));
+        let end = |h: &mut Harness<App>, kit: String| {
+            h.state_mut().nitros9.as_mut().unwrap().run(&ctx, kit, nitros9::tests::command, to.clone());
+            for _ in 0..3000 {
+                h.run_steps(1);
+                if h.state().nitros9.as_ref().is_none_or(|d| !d.busy()) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            h.run_steps(2);
+        };
+        end(&mut h, "file:///there/is/no/such/kit".into());
+        assert!(h.query_by_label_contains("The download failed").is_some() && !to.exists());
+        if let Ok(kit) = std::env::var("TN20K_KIT") {
+            end(&mut h, if kit == "https" { nitros9::KIT.into() } else { kit });
+            let a = h.state();
+            assert!(a.nitros9.is_none() && a.over == Over::Nothing);
+            assert_eq!(a.chosen.map(|i| a.items[i].path.clone()).as_deref(), to.to_str());
+            let mut seen = String::new();
+            for _ in 0..1500 {
+                h.run_steps(1);
+                seen = h.state().engine.shared().term.screen().contents();
+                if seen.contains("Time ?") {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert!(seen.contains("Level 2") && seen.contains("Time ?"), "{seen}");
+            click(&mut h, "Stop");
+        } else {
+            click(&mut h, "Cancel");
+            assert!(h.state().nitros9.is_none());
+        }
         drop(h);
         std::fs::remove_dir_all(d).unwrap();
     }

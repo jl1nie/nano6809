@@ -17,6 +17,8 @@ const ENTRY: usize = 32;
 const SEGMENTS: usize = 48;
 /// Read and write for the owner, read for others.
 pub const FILE_ATTR: u8 = 0x0b;
+/// The same, and all may run it.
+pub const PROGRAM_ATTR: u8 = 0x2f;
 const DIR_ATTR: u8 = 0xbf;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -144,6 +146,63 @@ impl Volume {
         };
         data.resize(total * LSN, 0);
         Ok(Volume { layout, before: data.clone(), data })
+    }
+
+    /// A disk in memory only.
+    pub fn from_bytes(data: Vec<u8>) -> io::Result<Volume> {
+        header(&data).filter(|n| n * LSN == data.len()).ok_or_else(|| bad("not a NitrOS-9 disk"))?;
+        Ok(Volume { layout: Layout::Flat, before: data.clone(), data })
+    }
+
+    /// An empty one, the same each time.
+    pub fn blank(total: usize, name: &str) -> Volume {
+        let mut data = blank(total, name);
+        data[0x0e..0x10].fill(0);
+        Volume { layout: Layout::Flat, before: data.clone(), data }
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        &self.data
+    }
+
+    /// Make an empty disk one that boots: the track that CamelForth loads, and
+    /// the file with the modules, which must be in one piece.
+    pub fn make_bootable(&mut self, track: &[u8], file: &[u8], date: [u8; 5]) -> io::Result<()> {
+        if !track.starts_with(b"OS") || track.len() != 18 * LSN {
+            return Err(bad("not a boot track"));
+        }
+        self.change(|v| {
+            for (i, s) in track.chunks(LSN).enumerate() {
+                if v.used(BOOT_LSN + i) {
+                    return Err(bad("the place of the boot track is taken"));
+                }
+                v.mark(BOOT_LSN + i, true);
+                v.sector_mut(BOOT_LSN + i)?.copy_from_slice(s);
+            }
+            let fd = v.create(v.root(), "OS9Boot", file, FILE_ATTR, date)?;
+            let [(at, _)] = v.segments(fd)?[..] else { return Err(bad("the boot file is in pieces")) };
+            v.data[0x15..0x18].copy_from_slice(&(at as u32).to_be_bytes()[1..]);
+            v.data[0x18..0x1a].copy_from_slice(&(file.len() as u16).to_be_bytes());
+            Ok(())
+        })
+    }
+
+    /// Everything of another disk, into this one's directories of the same names.
+    pub fn copy_all(&mut self, from: &Volume, date: [u8; 5]) -> io::Result<()> {
+        self.copy_dir(from, from.root(), self.root(), date)
+    }
+
+    fn copy_dir(&mut self, from: &Volume, dir: u32, to: u32, date: [u8; 5]) -> io::Result<()> {
+        for e in from.list(dir)? {
+            if e.is_dir() {
+                let there = self.find(to, &e.name)?.filter(Entry::is_dir).map(|d| d.fd);
+                let d = there.map_or_else(|| self.make_dir(to, &e.name, date), Ok)?;
+                self.copy_dir(from, e.fd, d, date)?;
+            } else {
+                self.add(to, &e.name, &from.read(e.fd)?, e.attr, date)?;
+            }
+        }
+        Ok(())
     }
 
     /// Write the changed sectors to the file.

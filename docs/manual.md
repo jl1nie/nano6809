@@ -20,7 +20,7 @@ On macOS and Linux this needs [openFPGALoader](https://github.com/trabucayre/ope
 
 ## 2. Start a system
 
-1. FUZIX of the release is in the list at the first start, with its games as the second disk, if the images are in the directory of `tn20k-gui`: go to 3. For another system, open the settings with the cog and press **Add an image…** (or drop the file on the window).
+1. FUZIX of the release is in the list at the first start, with its games as the second disk, if the images are in the directory of `tn20k-gui`: go to 3. For NitrOS-9, open the settings with the cog and press **Make a NitrOS-9 disk…**: it downloads what is needed, makes a disk with BASIC09 and TurboKu, and starts it. For an image that you have, press **Add an image…** (or drop the file on the window).
 2. In the settings choose the image, or the SD card in the board, and the system; and a **Second disk**, if you have one.
 3. Close them and press **Boot**. The program resets the machine, types the word that starts the system (`NITROS9` or `FUZIX`, as the image has it). Answer the questions for the date and time, or let the program do it: **Fill in the date and time** in the settings. The command line version always does (`--no-clock`: it does not).
 
