@@ -155,7 +155,8 @@ It is a terminal, a VT100 with its line drawing set (`ESC ( 0`), in the font of 
 
 - **Boot**, **Reset** and **Stop** are above the terminal, and beside them what Boot starts.
 - The settings (the cog) say what that is: one of your images or the SD card in the board, and the system. An image shows which systems it has; what is on the card cannot be seen from the PC, so choose the one it has (**CamelForth only** types nothing). Card images (`.img`) and bare OS-9 disks (`.dsk`, 256-byte sectors) both work. While the machine runs, a change counts from the next Boot. With the card, **Connect only** joins a running machine without a reset.
-- A switch says whether what the OS writes is saved in the image; **not saved** above the terminal warns that it is not. A second disk (`--disk2`) is chosen there too, once a data disk is in the list.
+- A switch says whether what the OS writes is saved in the image; **not saved** above the terminal warns that it is not. A second disk (`--disk2`) is chosen beside it.
+- Images of the same name are told apart by their directory and date. When a file is replaced, by a new build for example, the list follows; a machine that still runs from the old file says so, and **Boot** or **Reset** takes the new one.
 - **Fill in the date and time** in the settings answers the questions of NitrOS-9 and FUZIX at a boot with the PC's time. It is off at first: they are then yours to answer.
 - **Files…** at an image with a NitrOS-9 disk: copy files between it and the PC, make directories, delete. Line ends of texts are converted (OS-9 uses CR). The image the machine is using is locked; stop first. The changes go straight into the file: work on a copy.
 - **New data disk…** makes an empty disk for NitrOS-9 (`--new-disk`), to be the second disk of an image.

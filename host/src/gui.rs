@@ -193,16 +193,34 @@ struct Item {
     data: bool,
     /// The path of its second disk.
     second: Option<String>,
+    /// The file when it was looked at.
+    seen: Option<Stamp>,
+    /// The machine writes into it: a new time is no news.
+    ours: bool,
+}
+
+/// Tells a file from another one in its place: time, size, and its number.
+type Stamp = (std::time::SystemTime, u64, u64);
+
+fn stamp(path: &str) -> Option<Stamp> {
+    let m = std::fs::metadata(path).ok()?;
+    #[cfg(unix)]
+    let number = std::os::unix::fs::MetadataExt::ino(&m);
+    #[cfg(not(unix))]
+    let number = 0;
+    Some((m.modified().ok()?, m.len(), number))
 }
 
 impl Item {
     fn new(path: String, keep: bool) -> Item {
-        let mut i = Item { path, keep, about: String::new(), bootable: false, systems: vec![], word: None, fuzix: false, data: false, second: None };
+        let mut i = Item { path, keep, about: String::new(), bootable: false, systems: vec![], word: None, fuzix: false, data: false, second: None, seen: None, ours: false };
         i.look();
         i
     }
 
     fn look(&mut self) {
+        self.seen = stamp(&self.path);
+        self.bootable = false;
         let volume = Volume::open(&self.path);
         self.systems = boot_words(&self.path).unwrap_or_default();
         self.data = volume.is_ok();
@@ -222,7 +240,7 @@ impl Item {
             Ok(v) if !v.bootable() && !self.systems.is_empty() => (format!("FUZIX  boots; {}", v.name()), true),
             Ok(v) => (format!("{}  {}", v.name(), if v.bootable() { "boots" } else { "data only" }), v.bootable()),
             Err(e) if e.kind() == std::io::ErrorKind::InvalidData => ("not a disk for NitrOS-9 or FUZIX".into(), false),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => ("the file is not there: Remove it, or Add it where it is".into(), false),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => ("the file is not there any more".into(), false),
             Err(e) => (e.to_string(), false),
         };
     }
@@ -231,9 +249,16 @@ impl Item {
         file_name(Path::new(&self.path))
     }
 
-    /// The same with what it starts, for the list.
-    fn title(&self, word: Option<&str>) -> String {
-        format!("{} — {}", word.map_or("data only", system), self.name())
+    fn folder(&self) -> String {
+        Path::new(&self.path).parent().map_or_else(String::new, file_name)
+    }
+
+    /// When it was made, and what it has.
+    fn describe(&self) -> String {
+        match self.seen {
+            Some((t, ..)) => format!("{} · {}", chrono::DateTime::<chrono::Local>::from(t).format("%Y-%m-%d %H:%M"), self.about),
+            None => self.about.clone(),
+        }
     }
 
     /// What starts the image: the system chosen, else its first.
@@ -415,6 +440,9 @@ struct App {
     /// Images changed here since the machine last booted: it must not go on
     /// with what it remembers of them.
     stale: BTreeSet<String>,
+    /// Another file is where the running machine's image was.
+    replaced: bool,
+    looked: Instant,
     /// The image the machine booted from, its second disk, and whether what
     /// it wrote was saved.
     booted: Option<(String, Option<String>, bool)>,
@@ -489,6 +517,8 @@ impl App {
             board: flashui::Board::default(),
             message: (!moved.is_empty()).then(|| (true, format!("{}: {}", "Not where it was, so the one beside this program is in the list now", moved.join(", ")))),
             stale: BTreeSet::new(),
+            replaced: false,
+            looked: Instant::now(),
             booted: None,
             texture: None,
             texture_of: (u64::MAX, false, 0),
@@ -560,12 +590,44 @@ impl App {
         });
     }
 
+    /// The image's name; with its directory if another one has the same.
+    fn label(&self, i: &Item) -> String {
+        let name = i.name();
+        if self.items.iter().any(|o| o.path != i.path && o.name() == name) { format!("{}/{name}", i.folder()) } else { name }
+    }
+
+    /// Look again at the files that others have changed.
+    fn look_again(&mut self) {
+        let busy = self.busy();
+        let mut changed = false;
+        for i in &mut self.items {
+            let now = stamp(&i.path);
+            let used = busy.contains(&i.path);
+            let same_file = now.map(|n| n.2) == i.seen.map(|n| n.2);
+            if now == i.seen {
+                i.ours = used && i.keep;
+            } else if same_file && (i.ours || used && i.keep) {
+                (i.seen, i.ours) = (now, used && i.keep);
+            } else {
+                i.look();
+                i.ours = false;
+                self.stale.insert(i.path.clone());
+                self.replaced |= used;
+                changed |= i.path == self.browser.path;
+            }
+        }
+        if changed {
+            self.browser.load();
+        }
+        self.looked = Instant::now();
+    }
+
     /// What Boot starts.
     fn next(&self) -> String {
         let on = if self.iss { " (emulator)" } else { "" };
         match self.chosen.and_then(|i| self.items.get(i)) {
             _ if self.card => format!("{} — SD card{on}", system(self.word)),
-            Some(i) => i.title(i.bootable.then(|| i.boot())) + on,
+            Some(i) => format!("{} — {}{on}", if i.bootable { system(i.boot()) } else if i.data { "data only" } else { "cannot start" }, self.label(i)),
             None => "nothing chosen".into(),
         }
     }
@@ -581,6 +643,11 @@ impl App {
     }
 
     fn start(&mut self, reset: bool) {
+        self.look_again();
+        if let Some(i) = self.chosen.map(|i| &self.items[i]).filter(|i| !self.card && !i.bootable && !i.data) {
+            return self.say(Err(format!("{}: {}", i.path, i.about)));
+        }
+        self.replaced = false;
         let baud = if self.slow { 115_200 } else { 921_600 };
         let (port, booted);
         let start = if self.card {
@@ -613,6 +680,7 @@ impl App {
                 self.items.push(Item::new(p, true));
                 self.items.len() - 1
             });
+            self.items[at].look();
             let (name, item) = (self.items[at].name(), &self.items[at]);
             if item.bootable {
                 self.choose(at, item.boot());
@@ -787,9 +855,10 @@ impl App {
         let mut files = None;
         let mut remove = None;
         for (i, item) in self.items.iter().enumerate() {
+            let label = self.label(item);
             let used = busy.contains(&item.path);
             let on = !self.card && self.chosen == Some(i);
-            let r = look::row(ui, &item.name(), &item.about, on, item.bootable, |ui| {
+            let r = look::row(ui, &label, &item.describe(), on, item.bootable, |ui| {
                 if look::small(ui, "×", !used).on_hover_text("Take it off this list; the file stays").clicked() {
                     remove = Some(i);
                 }
@@ -886,26 +955,49 @@ impl App {
     /// How the image chosen is used.
     fn image(&mut self, ui: &mut egui::Ui) {
         let Some(i) = self.chosen.filter(|i| !self.card && self.items[*i].bootable) else { return };
-        ui.checkbox(&mut self.items[i].keep, "Save what the OS writes in the image").on_hover_text("If not, it is lost when the machine stops");
         let me = &self.items[i];
         let fuzix = me.boot() == "FUZIX";
-        let fit: Vec<(String, String)> = self.items.iter().filter(|o| o.path != me.path && o.data && o.fuzix == fuzix).map(|o| (o.path.clone(), o.name())).collect();
-        if fit.is_empty() {
-            return;
-        }
-        let shown = self.second(me).map_or("none".into(), |p| file_name(Path::new(&p)));
-        let second = &mut self.items[i].second;
+        let fit: Vec<(String, String)> = self.items.iter().filter(|o| o.path != me.path && o.data && o.fuzix == fuzix).map(|o| (o.path.clone(), self.label(o))).collect();
+        let now = self.second(me);
+        let shown = fit.iter().find(|f| Some(&f.0) == now.as_ref()).map_or("none".into(), |f| f.1.clone());
+        let mut other = false;
         ui.horizontal(|ui| {
+            let me = &mut self.items[i];
+            ui.checkbox(&mut me.keep, "Save what the OS writes in the image").on_hover_text("If not, it is lost when the machine stops");
+            ui.add_space(8.0);
             let label = ui.label("Second disk");
-            let r = egui::ComboBox::from_id_salt("second").width(220.0).truncate().selected_text(shown).show_ui(ui, |ui| {
-                ui.selectable_value(second, None, "none");
+            let r = egui::ComboBox::from_id_salt("second").width(150.0).truncate().selected_text(shown).show_ui(ui, |ui| {
+                ui.selectable_value(&mut me.second, None, "none");
                 for (p, n) in fit {
-                    ui.selectable_value(second, Some(p), n);
+                    ui.selectable_value(&mut me.second, Some(p), n);
                 }
+                other = ui.selectable_label(false, "Another file…").clicked();
             });
-            r.response.labelled_by(label.id);
-            ui.weak(if fuzix { "/usr/games in FUZIX" } else { "/d1 in NitrOS-9" });
+            r.response.labelled_by(label.id).on_hover_text(if fuzix { "/usr/games in FUZIX" } else { "/d1 in NitrOS-9" });
         });
+        if other {
+            if let Some(p) = rfd::FileDialog::new().add_filter("Disk images", &["img", "dsk", "os9"]).add_filter("*", &["*"]).pick_file() {
+                self.add_second(i, p.to_string_lossy().into_owned());
+            }
+        }
+    }
+
+    /// Put a file in the list, as the second disk of an image.
+    fn add_second(&mut self, i: usize, p: String) {
+        let at = self.items.iter().position(|o| o.path == p).unwrap_or_else(|| {
+            self.items.push(Item::new(p.clone(), self.items[i].keep));
+            self.items.len() - 1
+        });
+        let (o, me) = (&self.items[at], &self.items[i]);
+        if at != i && o.data && o.fuzix == (me.boot() == "FUZIX") {
+            self.items[i].second = Some(p);
+        } else {
+            let e = format!("{}: not a second disk for {}", o.name(), system(me.boot()));
+            if !o.bootable && !o.data {
+                self.items.pop();
+            }
+            self.say(Err(e));
+        }
     }
 
     fn settings(&mut self, ui: &mut egui::Ui, state: State, busy: &[String]) {
@@ -1020,7 +1112,13 @@ impl App {
                 self.start(true);
             }
             if look::tool(ui, look::Icon::Again, "Reset", on, false).clicked() {
-                self.engine.send(Cmd::Reset);
+                self.look_again();
+                // the machine still has the old file open
+                if self.replaced && self.running.0 == self.next() {
+                    self.start(true);
+                } else {
+                    self.engine.send(Cmd::Reset);
+                }
             }
             if look::tool(ui, look::Icon::Stop, "Stop", on, false).clicked() {
                 self.engine.send(Cmd::Stop);
@@ -1038,6 +1136,9 @@ impl App {
                 }
                 if !idle && !self.running.1 {
                     ui.colored_label(AMBER, "not saved").on_hover_text("What the OS writes is lost at Stop. The settings have a switch for this.");
+                }
+                if !idle && self.replaced {
+                    ui.colored_label(AMBER, "the image has changed: Boot again").on_hover_text("Another file is in its place; the machine still runs from the old one");
                 }
                 if state == State::Connecting {
                     ui.weak("connecting…");
@@ -1213,6 +1314,10 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        if self.looked.elapsed() > Duration::from_secs(1) {
+            self.look_again();
+        }
+        ctx.request_repaint_after(Duration::from_millis(1100));
         let busy = self.busy();
         let (state, error) = {
             let mut s = self.engine.shared();
@@ -1767,6 +1872,85 @@ mod tests {
                 assert_eq!(time, "");
             }
         }
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_file_in_the_place_of_another_is_seen() {
+        let d = temp("again");
+        let (one, two) = (d.join("one"), d.join("two"));
+        let boots = |p: &Path, name: &str| {
+            let mut b = blank(2880, name);
+            b[34 * 36 * 256..][..2].copy_from_slice(b"OS");
+            b[0x17] = 1;
+            // a new file, as a build makes it
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p.with_extension("new"), b).unwrap();
+            std::fs::rename(p.with_extension("new"), p).unwrap();
+        };
+        let (a, b) = (one.join("same.dsk"), two.join("same.dsk"));
+        boots(&a, "OLD");
+        boots(&b, "OTHER");
+        let mut h = window(&a, Some("tcp:127.0.0.1:1".into()), true);
+        h.state_mut().iss = true;
+        h.state_mut().add(vec![b.clone()]);
+        h.run_steps(3);
+        click(&mut h, "Close");
+        // two of one name: the directory tells which
+        click(&mut h, "Settings");
+        click(&mut h, "one/same.dsk");
+        assert_eq!(h.state().chosen, Some(0));
+        assert!(h.state().next().contains("one/same.dsk"));
+        click(&mut h, "Close");
+        assert!(h.state().items[0].describe().contains("OLD"));
+        h.state_mut().items[0].keep = false;
+        click(&mut h, "Boot");
+        for _ in 0..300 {
+            h.run_steps(1);
+            if h.state().engine.shared().state == State::Running {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        h.state_mut().look_again();
+        assert!(!h.state().replaced, "nothing has changed");
+        boots(&a, "NEW");
+        h.state_mut().look_again();
+        assert!(h.state().items[0].describe().contains("NEW") && h.state().replaced);
+        h.run_steps(2);
+        assert!(h.query_by_label("the image has changed: Boot again").is_some());
+        click(&mut h, "Reset"); // takes the new one
+        assert!(!h.state().replaced && h.state().message.is_none());
+
+        // gone: Boot says so
+        h.state_mut().engine.send(Cmd::Stop);
+        std::fs::remove_file(&a).unwrap();
+        h.state_mut().start(true);
+        assert!(h.state().message.as_ref().is_some_and(|m| !m.0 && m.1.contains("not there")));
+        drop(h);
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn what_the_machine_writes_is_no_news() {
+        let d = temp("ours");
+        let image = d.join("a.dsk");
+        std::fs::write(&image, blank(2880, "TEST")).unwrap();
+        let mut h = window(&image, None, true);
+        h.run_steps(2);
+        let app = h.state_mut();
+        app.stale.clear();
+        app.engine.shared().path = Some(app.items[0].path.clone());
+        for written in ["while it runs", "just before it stops"] {
+            let f = std::fs::File::options().write(true).open(&image).unwrap();
+            f.set_modified(std::time::SystemTime::now() + Duration::from_secs(written.len() as u64)).unwrap();
+            if written.starts_with("just") {
+                app.engine.shared().path = None;
+            }
+            app.look_again();
+            assert!(app.stale.is_empty() && !app.replaced, "{written}");
+        }
+        drop(h);
         std::fs::remove_dir_all(d).unwrap();
     }
 
