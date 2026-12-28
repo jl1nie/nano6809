@@ -1,0 +1,166 @@
+# The tests, and all files of a release: FUZIX's images with ku and TurboKu, and
+# an archive with everything for each system. In a pull request that is all; run
+# by hand with the tag, it makes a draft of the release. Gowin EDA does not run here: the bitstream is the latest release's,
+# and this stops if its source has changed since. Try the images on the board,
+# then publish the draft; that makes the tag.
+name: release
+
+on:
+  pull_request:
+    paths: ["host/**", "fuzix6809/**", "tools/**", "docs/manual.md", "docs/ja/manual.md", ".github/workflows/**"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version, such as v0.1.5"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      # as tools/make-release.sh does it
+      - run: |
+          H=$(cygpath -w "$HOME")
+          export CARGO_ENCODED_RUSTFLAGS=$(printf '%s\x1f%s\x1f%s' "-Ctarget-feature=+crt-static" "--remap-path-prefix=$H=home" "--remap-path-prefix=$(cygpath -w "$PWD/host")=host")
+          cd host && cargo build --release --locked --features gui --bins --target x86_64-pc-windows-msvc
+      - name: The manuals' commands for PowerShell
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $blocks = foreach ($m in "docs/manual.md", "docs/ja/manual.md") {
+            $t = [IO.File]::ReadAllText("$PWD/$m") -replace "`r", ""
+            ([regex]::Matches($t, '(?s)```powershell\n(.*?)```') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -match "card.img" })
+          }
+          if ($blocks.Count -ne 2 -or $blocks[0] -ne $blocks[1]) { throw "the manuals differ" }
+          $exe = "$PWD/host/target/x86_64-pc-windows-msvc/release"
+          Set-Location (New-Item -ItemType Directory "$env:RUNNER_TEMP/a card")
+          Copy-Item "$exe/tn20k.exe" .
+          $system = New-Object byte[] 136323072; $games = New-Object byte[] 4194304
+          $r = New-Object Random 1; $r.NextBytes($system); $r.NextBytes($games)
+          [IO.File]::WriteAllBytes("$PWD/fuzix6809-system.img", $system)
+          [IO.File]::WriteAllBytes("$PWD/fuzix6809-games.img", $games)
+          Invoke-Expression $blocks[0]
+          # what dd makes of them
+          $s = [IO.File]::Create("$PWD/want.img"); $s.Write($system, 0, 266240 * 512); $s.Write($games, 0, $games.Length); $s.Close()
+          if ((Get-FileHash card.img).Hash -ne (Get-FileHash want.img).Hash) { throw "card.img is wrong" }
+          .\tn20k.exe --list
+          if ($LASTEXITCODE -ne 0) { throw "--list" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-programs
+          path: host/target/x86_64-pc-windows-msvc/release/tn20k*.exe
+
+  files:
+    needs: windows
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      V: ${{ inputs.tag || 'test' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-programs
+          path: ${{ runner.temp }}/bin
+      - name: The bitstream of the latest release
+        run: |
+          T=$(gh release view --json tagName --jq .tagName)
+          git diff --exit-code --stat "$T" HEAD -- common m6809 ':!*.md' || { echo "the bitstream of $T is not of this source: make it with Gowin EDA" >&2; exit 1; }
+          gh release download "$T" -p rs6809fpga_6809.fs -D impl/pnr
+          gh release download "$T" -p SHA256SUMS -D "$RUNNER_TEMP"
+          (cd impl/pnr && grep rs6809fpga_6809.fs "$RUNNER_TEMP/SHA256SUMS" | sha256sum -c)
+      - name: The sources of the others
+        run: |
+          get() { # URL COMMIT DIR [PATHS]
+            git init -q "$3" && cd "$3" && git remote add origin "$1"
+            [ -z "${4:-}" ] || git sparse-checkout set --no-cone $4
+            git fetch -q --depth 1 --filter=blob:none origin "$2" && git checkout -q FETCH_HEAD
+          }
+          C=$(sed -n 's/^COMMIT=//p' fuzix6809/build.sh)
+          K=$(grep -o 'starter-kit/[0-9a-f]*' host/src/nitros9.rs | head -1 | cut -d/ -f2)
+          (get https://github.com/EtchedPixels/FUZIX "$C" "$RUNNER_TEMP/FUZIX")
+          (get https://github.com/kyo-ta04/nitros9-basic09-starter-kit "$K" "$RUNNER_TEMP/kit" "/multicomp6809/camelforth/ /nitros9-runtime/6809M.bin")
+          git clone -q https://github.com/jl1nie/turboku "$RUNNER_TEMP/turboku"
+          git -C "$RUNNER_TEMP/turboku" checkout -q "$(cat host/nitros9/turboku.commit)"
+          # what the ROM in the bitstream was made from is not here: the programs' is
+          python3 tools/bin2hex.py host/rom/6809M.bin m6809/rom6809.hex 8192
+      - name: FUZIX
+        run: |
+          mkdir "$RUNNER_TEMP/work"
+          FUZIX=$RUNNER_TEMP/FUZIX WORK=$RUNNER_TEMP/work sh fuzix6809/build.sh "$RUNNER_TEMP/fuzix" || { tail -n 30 "$RUNNER_TEMP"/work/*.log; exit 1; }
+      - name: The files of the release
+        run: |
+          (cd host && cargo fetch --locked)
+          W=$RUNNER_TEMP
+          KIT=$W/kit FUZIX_OUT=$W/fuzix FUZIX_SRC=$W/work/fuzix6809-source FUZIX_TOOLS=$W/work/fuzix6809-source/Standalone TURBOKU=$W/turboku BIN=$W/bin FS_CHECKED=1 sh tools/make-release.sh "$V"
+          tee -a "$GITHUB_STEP_SUMMARY" < dist/SHA256SUMS
+      - name: FUZIX starts on the emulator, and ku compiles there
+        run: |
+          sudo apt-get update && sudo apt-get install -y libudev-dev libxkbcommon-dev libwayland-dev
+          cd host && TN20K_KU=1 TN20K_IMAGE=$PWD/../dist/fuzix6809/fuzix6809-system.img cargo test --release --locked --features gui --bin tn20k-gui the_systems_of_an_image_start
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: |
+            dist/*.zip
+            dist/*.gz
+            dist/*.fs
+            dist/SHA256SUMS
+
+  programs:
+    uses: ./.github/workflows/programs.yml
+
+  pack:
+    needs: [files, programs]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: all
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tn20k-*
+          merge-multiple: true
+          path: all
+      - run: |
+          sh tools/pack-unix.sh all | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir try && tar xzf all/tn20k-linux-x64.tar.gz -C try && ls -lR try | head -40
+          try/tn20k-linux-x64/tn20k --help | head -1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: all
+
+  draft:
+    if: github.event_name == 'workflow_dispatch'
+    needs: pack
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          sha256sum -c SHA256SUMS
+          if S=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            [ "$S" = true ] || { echo "$TAG is published already" >&2; exit 1; }
+          else
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TAG" --notes "To be written."
+          fi
+          gh release upload "$TAG" --clobber *.zip *.gz *.fs SHA256SUMS

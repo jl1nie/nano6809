@@ -146,16 +146,40 @@ pub fn row(ui: &mut egui::Ui, name: &str, about: &str, chosen: bool, on: bool, e
     r
 }
 
+/// A file or a folder of a list, over the whole width.
+pub fn entry(ui: &mut egui::Ui, name: &str, size: &str, date: &str, folder: bool, chosen: bool) -> Response {
+    let (at, r) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
+    r.widget_info(|| WidgetInfo::selected(Role::Button, true, chosen, name));
+    let p = ui.painter().with_clip_rect(at.intersect(ui.clip_rect()));
+    if chosen || r.hovered() {
+        p.rect_filled(at, 6.0, if r.hovered() { FACE_OVER } else { FACE });
+    }
+    let y = at.center().y;
+    let left = at.left() + 8.0;
+    if folder {
+        // its tab, and the folder
+        p.rect_filled(Rect::from_min_size(pos2(left, y - 6.5), vec2(7.0, 4.0)), 1.0, ACCENT);
+        p.rect_filled(Rect::from_min_size(pos2(left, y - 4.5), vec2(15.0, 11.0)), 1.5, ACCENT);
+    } else {
+        p.rect_stroke(Rect::from_min_size(pos2(left + 2.0, y - 7.0), vec2(11.0, 14.0)), 1.5, Stroke::new(1.2, INK_OFF), StrokeKind::Inside);
+    }
+    p.text(pos2(left + 26.0, y), Align2::LEFT_CENTER, name, FontId::monospace(13.5), INK);
+    let quiet = INK_OFF.gamma_multiply(1.4);
+    p.text(pos2(at.right() - 160.0, y), Align2::RIGHT_CENTER, size, FontId::proportional(13.0), quiet);
+    p.text(pos2(at.right() - 12.0, y), Align2::RIGHT_CENTER, date, FontId::proportional(13.0), quiet);
+    r
+}
+
 /// Buttons in one piece, of which one is down: (name, possible, down).
 /// The one pressed.
 pub fn segments(ui: &mut egui::Ui, all: &[(&str, bool, bool)]) -> Option<usize> {
     let wide = 136.0;
-    let (at, _) = ui.allocate_exact_size(vec2(wide * all.len() as f32, HIGH), Sense::hover());
+    let (at, whole) = ui.allocate_exact_size(vec2(wide * all.len() as f32, HIGH), Sense::hover());
     ui.painter().rect(at, 8.0, FACE_DOWN, Stroke::new(1.0, EDGE), StrokeKind::Inside);
     let mut pressed = None;
     for (n, (name, on, down)) in all.iter().enumerate() {
         let part = Rect::from_min_size(at.min + vec2(wide * n as f32, 0.0), vec2(wide, HIGH)).shrink(3.0);
-        let r = ui.interact(part, ui.scope_id().with(("segment", n)), sense(*on));
+        let r = ui.interact(part, whole.id.with(n), sense(*on));
         r.widget_info(|| WidgetInfo::selected(Role::RadioButton, *on, *down, *name));
         if *down {
             ui.painter().rect_filled(part, 6.0, ACCENT);
@@ -174,7 +198,24 @@ pub fn segments(ui: &mut egui::Ui, all: &[(&str, bool, bool)]) -> Option<usize> 
 /// A part of the settings.
 pub fn section(ui: &mut egui::Ui, title: &str, inside: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(4.0);
+    heading(ui, title);
+    panel(ui, inside);
+}
+
+/// The same with a button at the end of its title.
+pub fn section_with(ui: &mut egui::Ui, title: &str, end: impl FnOnce(&mut egui::Ui), inside: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        heading(ui, title);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), end);
+    });
+    panel(ui, inside);
+}
+
+fn heading(ui: &mut egui::Ui, title: &str) {
     ui.label(RichText::new(title).size(12.5).color(INK_OFF.gamma_multiply(1.5)));
+}
+
+fn panel(ui: &mut egui::Ui, inside: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::new().fill(PANEL).corner_radius(10).inner_margin(12).show(ui, |ui| {
         ui.set_width(ui.available_width());
         inside(ui);

@@ -1,17 +1,10 @@
-# The PC programs: tests on each system, and what macOS and Linux need for a
-# release. The Windows zip with the bitstream is made by tools/make-release.sh,
-# as Gowin EDA does not run here. Run by hand with a tag, the archives are
-# added to that release.
+# The PC programs: tests on each system, and the programs for macOS and Linux.
+# release.yml runs this and makes the archives of a release from them.
 name: programs
 
 on:
-  pull_request:
-    paths: ["host/**", "tools/licenses.py", ".github/workflows/programs.yml"]
+  workflow_call:
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Release to add the archives to (empty: only build)"
-        default: ""
 
 permissions:
   contents: read
@@ -47,6 +40,7 @@ jobs:
           cp ../tools/release-readme-unix.txt "$N/README.txt"
           cp ../LICENSE "$N/LICENSES/GPL-3.0.txt"
           cp ../common/LICENSE.spleen "$N/LICENSES/spleen.txt"
+          cp nitros9/turboku.LICENSE "$N/LICENSES/TURBOKU-LICENSE.txt"
           python3 ../tools/licenses.py ${{ matrix.target }} > "$N/LICENSES/THIRD-PARTY.txt"
           if [ "$RUNNER_OS" = macOS ]; then
             # does not run here; Apple silicon only starts signed programs
@@ -62,20 +56,3 @@ jobs:
         with:
           name: tn20k-${{ matrix.name }}
           path: tn20k-${{ matrix.name }}.tar.gz
-
-  upload:
-    if: github.event_name == 'workflow_dispatch' && inputs.tag != ''
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          merge-multiple: true
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
-        run: |
-          sha256sum *.tar.gz | tee -a "$GITHUB_STEP_SUMMARY"
-          gh release upload "$TAG" *.tar.gz --repo "$GITHUB_REPOSITORY"

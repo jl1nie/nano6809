@@ -28,8 +28,9 @@ First time
 If the board was found before and stops answering: unplug its USB cable and
 plug it in again. (Its USB chip can stop; the FPGA is not the cause.)
 
-NitrOS-9 is not included, as it carries no explicit licence. See "Disk
-images" in the README of the project for how to get one.
+NitrOS-9 is not included, but tn20k-gui makes a disk of it, with BASIC09 and
+TurboKu: the cog, "Make a NitrOS-9 disk...". It downloads 2.3 MB. The dialog
+says where from, and what is known of the licences.
 
 The programs are not signed, so Windows may ask before it starts them.
 

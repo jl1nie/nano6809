@@ -2,6 +2,50 @@
 
 # rs6809-fpga
 
+**手のひらサイズの FPGA ボードが、自分だけの 6809 コンピュータになる。** Sipeed Tang Nano 20K の FPGA に作った 6809 で、NitrOS-9 と、小さな Unix の FUZIX が動く。PC とは USB ケーブル 1 本でつながる。
+
+![NitrOS-9 で TurboKu を動かしている tn20k-gui](../tn20k-gui.png)
+
+## できること
+
+- **8 ビット機の OS を 2 つ使える。** 1980 年代の OS-9 を受け継ぐ NitrOS-9 Level 2（メモリ 1MB、BASIC09 付き）と、小さな機械のために今作られている Unix、FUZIX（シェル、`vi`、ゲーム付き）。速さは 6.5MHz の 6809 とほぼ同じ。
+- **本物の画面に映る。** 80 桁 25 行のアンバーの文字を、ボードが自分で HDMI に出す。端末も FPGA の回路で作ってある。
+- **その機械の上でプログラムを書ける。** エディタとコンパイラが一体の [TurboKu](#turboku6809-の上でプログラムを書く) が入っている。F9 でコンパイル、F4 で実行。
+- **SD カードなしで始められる。** PC にあるイメージが、USB ケーブル経由でディスクになる。SD カードも使える。
+- **アプリ 1 つで済む。** `tn20k-gui`（Windows、macOS、Linux）が、ボードへの書き込み、OS の起動、端末、NitrOS-9 のディスクとのファイルのやり取りを受け持つ。NitrOS-9 のディスクも作れる。
+- **ボードがなくても試せる。** アプリのエミュレータで同じイメージが動く。速さは、ボードと同じにも、PC の限界までにもできる。
+- **CPU の中を見られる。** [rs6809](https://github.com/jl1nie/rs6809) の ICE で FPGA の中の CPU を止め、1 命令ずつ進め、ブレークポイントを置ける（シミュレーションで確認済み。実機では未確認）。68000 の機械もある（こちらもシミュレーションのみ）。
+
+## 試してみる
+
+1. [最新のリリース](https://github.com/jl1nie/rs6809-fpga/releases/latest)をダウンロードし、`tn20k-gui` を起動する。Windows、macOS（Apple シリコン）、Linux 用にそれぞれ 1 つのファイルがあり、必要なものは全部入っている。
+2. Tang Nano 20K があれば、歯車の **Write the board's flash…** で最初に 1 回だけ書き込む。なければ、歯車で **Emulator** を選ぶ。
+3. **Boot** を押すと FUZIX が起動する。`root` でログインする。
+
+Gowin の開発ツールは要らない（macOS と Linux では、2 の書き込みに openFPGALoader を使う）。手順はすべて、図の入った**[説明書](manual.md)**にある。
+
+## TurboKu：6809 の上でプログラムを書く
+
+もし、6809 にも Turbo Pascal があったら。それを形にしたのが **[TurboKu](https://github.com/jl1nie/turboku)** である。小さくてモダンな言語 `ku` のエディタ兼コンパイラで、すべてが 6809 の上で動く。エラーがあれば、カーソルがその行に飛ぶ。リリースの FUZIX のディスクにも、アプリで作る NitrOS-9 のディスクにも入っている。
+
+```
+fn gcd(a: u16, b: u16) -> u16 {
+    if b == 0 { return a }
+    return gcd(b, a % b)
+}
+fn main() {
+    print("gcd(1071, 462) = {gcd(1071, 462)}\n")
+}
+```
+
+- **ネイティブコードで速い。** おなじみのベンチマーク 6 本が、このボードで合計 16.2 秒。同じプログラムを C で書き、GCC 4.6.4 の `-O2` でコンパイルすると 34.0 秒かかる。
+- **自分自身をコンパイルできる。** コンパイラも `ku` で書いてあり、このボードの上でソースからビルドできた。
+- **モダンで小さい。** 型推論、`enum`、`match` があり、`null` はなく、配列の添字は範囲を検査する。`hello.ku` は `-O2` で 635 バイト。
+
+FUZIX では `cd /usr/src/ku/examples` のあと `tku hello.ku`、NitrOS-9 では `chd /dd/examples` のあと `tku hello.ku` で始められる。言語の説明、デモの手順、ソースはこちら：**<https://github.com/jl1nie/turboku/blob/main/docs/ja/README.md>**
+
+## 機械の仕様
+
 [rs6809](https://github.com/jl1nie/rs6809) の機械を Sipeed Tang Nano 20K（Gowin GW2AR-18）で動かし、rs6809 の ICE から FPGA 上の実 CPU をデバッグする。
 
 | 機械 | CPU | メモリ | 装置 | ソフト |
@@ -54,7 +98,9 @@ Tang Nano 20K の実機（2026 年 12 月 24 日。6809 のビットストリー
 
 6809 の機械用の FUZIX は、ソースと一緒にリリースに入れてある。`sh fuzix6809/build.sh 出力先` で上流のソースから作れる（docker を使い、約 1 分）。FUZIX の Multicomp09 版に、パッチ `fuzix6809/multicomp09.patch` を 1 つ当てたもの。ku と TurboKu は、`tools/make-release.sh` が [turboku](https://github.com/jl1nie/turboku) の `demo/disk.sh` でこのディスクに入れる。
 
-NitrOS-9 にはライセンスの明記がないので、リリースには入れていない。BASIC09 入りの Level 1 のディスクは [NitrOS-9 のキット](https://raw.githubusercontent.com/kyo-ta04/nitros9-basic09-starter-kit/bf60370cfa180636cde3ee305d089d94872de82a/nitros9-runtime/NOS9_mc09_basic09.dsk)にある。Level 2 のディスクは rs6809 で `python3 scripts/build-level2-disk.py --tools` を実行して作る。
+NitrOS-9 はリリースに入れていない。代わりに `tn20k-gui` が、BASIC09、ku、TurboKu の入った Level 2 のディスクを手元の PC で作る（設定の **Make a NitrOS-9 disk…**）。[NitrOS-9 のキット](https://github.com/kyo-ta04/nitros9-basic09-starter-kit)の決まった版から NitrOS-9 のソースと BASIC09 をダウンロードし、内容を照合してから、内蔵の LWTOOLS のアセンブラで組み立てる。NitrOS-9 プロジェクトはライセンスを GPL version 2 としているが、元は Microware の OS-9 で、BASIC09 には「all rights reserved」とある。BASIC09 の再配布の許諾は見つからなかったので、できたディスクは人に渡さないこと。Microware C が入った（TurboKu はない）ディスクは、rs6809 で `python3 scripts/build-level2-disk.py --tools` を実行して作る。
+
+このためのファイルは `host/nitros9`（必要なファイルの一覧と変更点）と `host/lwasm` にある。その中の ku と TurboKu は `tools/turboku-dsk.sh` で更新する。`TN20K_KIT=https cargo test --features gui nitros9` で、ディスクを作り、起動し、その上でコンパイルするところまで試せる。
 
 ## ビルド
 
@@ -105,6 +151,8 @@ python3 tools/mksd68k.py sd68k.img \
 sudo dd if=sd68k.img of=/dev/sdX bs=1M conv=sparse,fsync
 ```
 
+FUZIX のカード、書き込みに使うソフト、`tn20k-gui` でカードから起動する手順は[説明書](manual.md#4-sd-カードで使う)にある。
+
 書き込みはカードに残る。書き戻せるようにイメージを残しておく。
 
 ## 使い方
@@ -135,16 +183,18 @@ E:q
 
 `tn20k` と同じことをウィンドウで行う（Windows、macOS、Linux。`make gui`、または `host/` で `cargo build --release --features gui`）：
 
-![tn20k-gui](../tn20k-gui.png)
-
 端末そのもので、VT100 の罫線（`ESC ( 0`）も出る。フォントは HDMI と同じ。表示は英語。
 
 - 端末の上に **Boot**、**Reset**、**Stop** が並び、その隣に Boot で起動するものが出る。
 - 起動するものは設定（歯車）で選ぶ。イメージかボードの SD カード、そして OS を選ぶ。イメージは、入っている OS が分かる。カードの中身は PC から見えないので、入っている OS を自分で選ぶ（**CamelForth only** は何も打たない）。カードのイメージ（`.img`）と、OS-9 のディスクそのもの（`.dsk`、256 バイトのセクタ）の両方が使える。起動中に変えた分は、次の Boot から効く。カードのときは **Connect only** で、動いているマシンにリセットせずにつなげる。
-- OS が書いた内容をイメージに保存するかも設定で決める。保存しないときは、端末の上に **not saved** と出る。データ用のディスクが一覧にあれば、2 台目のディスク（`--disk2`）も選べる。
+- OS が書いた内容をイメージに保存するかも設定で決める。保存しないときは、端末の上に **not saved** と出る。その横で 2 台目のディスク（`--disk2`）も選べる。
+- 同じ名前のイメージは、フォルダ名と日付で見分ける。イメージを作り直すなどしてファイルが置き換わると、一覧にも反映される。古いファイルで動いているマシンにはその旨が出て、**Boot** か **Reset** で新しいほうに替わる。
+- **Images folder**：「書類」の中の `TangNano20K` を開く。ここに入れたイメージは自動で一覧に出る。新しいディスクの保存先も、初めはここになる。
 - 設定の **Fill in the date and time** を入れると、NitrOS-9 と FUZIX の起動時の日時の質問に、PC の時刻で自動で答える。初期値はオフで、そのときは自分で答える。
-- NitrOS-9 のディスクがあるイメージの **Files…**：PC との間のコピー、フォルダの作成、削除。テキストの改行は変換する（OS-9 は CR）。使用中のイメージは変更できないので、先に Stop で停止する。変更はファイルに直接書かれるので、コピーを使うこと。
-- **New data disk…**：NitrOS-9 用の空のディスクを作る（`--new-disk`）。イメージの 2 台目のディスクにできる。
+- NitrOS-9 のディスクがあるイメージの **Look inside…**（イメージの中のファイルを見る）：**Put files into the image…** で、開いているフォルダに PC のファイルを入れる（ウィンドウに落としてもよい）。ファイルにチェックを入れると、PC に保存（**Save on this computer…**）と削除ができる。フォルダは 1 回のクリックで開く。テキストの改行は変換する（OS-9 は CR）。使用中のイメージは変更できないので、先に Stop で停止する。変更はファイルに直接書かれるので、コピーを使うこと。
+- **Make a NitrOS-9 disk…**：必要なものをダウンロードし、指定した場所にディスクを作って起動する（[ディスクイメージ](#ディスクイメージ)）。`curl` が必要だが、Windows 10 と macOS には初めから入っている。ディスクは 1 MB で、約半分が空いている。足りなければ 2 台目のディスクを使う。
+- 2 台目のディスクの選択肢にある **New empty disk…**：NitrOS-9 用の空のディスクを作って、2 台目にする（`--new-disk`）。
+- 設定の一番上で **Emulator** を選ぶと、同じイメージをボードなしで動かせる。CPU と Multicomp は [rs6809](https://github.com/jl1nie/rs6809) のもの。速さはボードとほぼ同じ（本物の 6809 の 6.5 MHz 相当）で、クロックは動作中でも 1〜1000 MHz に変えられる。タイマーは 50 Hz のまま。実際に出ている速さは端末の上に出て、PC が追いつけないときは橙色になる。SD カードと ICE はない。ICE が要るときは rs6809 を使う。
 - 設定にはほかに、画面の色（アンバー、グリーン、VT100 の白）、ポートと速度、ボードのフラッシュへの書き込みがある。
 
 キーはそのまま NitrOS-9 に届く。Ctrl-E でプログラムが止まる（Ctrl-C もだが、BASIC09 は無視する）。端末の設定でフロー制御がオフなので、Ctrl-S と Ctrl-Q では表示は止まらない。
@@ -283,5 +333,7 @@ cd sim/build
 ## ライセンス
 
 コンソールのフォント（`common/font8x16.hex`）は Spleen で、BSD-2-Clause（`common/LICENSE.spleen`）。
+
+`host/lwasm` のアセンブラは LWTOOLS 4.25（William Astle）で、GPL-3.0-or-later。`host/nitros9/turboku.dsk` は [turboku](https://github.com/jl1nie/turboku) で、MIT。
 
 GPL-3.0（[LICENSE](../../LICENSE)）。CPU コア（cpu09p、fx68k）と MiSTeryNano の SD 制御（`sd_rw.v`、`sdcmd_ctrl.v`）が GPL-3.0 で、`sim/sdcard.h` の SD カードモデルは MiSTeryNano のものを元にした。Grant Searle の Multicomp と Neal Crook の mem_mapper2 は GPL と両立しないので使わず、Multicomp の装置は rs6809 の仕様から書いた。rs6809 本体は MIT のまま。

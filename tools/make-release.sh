@@ -8,6 +8,8 @@
 # FUZIX_SRC is WORK/fuzix6809-source of that build.sh run: its library and docker
 # image make the C programs that ku runs against.
 # DIST: another directory than dist, which is made anew.
+# BIN: where tn20k.exe and tn20k-gui.exe are already; then Windows' cargo is not
+# used, and this runs on any Linux: .github/workflows/release.yml does so.
 set -eu
 cd "$(dirname "$0")/.."
 V=$1
@@ -20,6 +22,7 @@ DIST=${DIST:-dist}
 FS=impl/pnr/rs6809fpga_6809.fs
 [ -z "$(git status --porcelain)" ] || { echo "commit first: the release names its source" >&2; exit 1; }
 [ -z "$(git -C "$TURBOKU" status --porcelain)" ] && [ -n "$(git -C "$TURBOKU" branch -r --contains HEAD)" ] || { echo "commit and push $TURBOKU first: the release names its source" >&2; exit 1; }
+[ "$(tr -d '\r' < host/nitros9/turboku.commit)" = "$(git -C "$TURBOKU" rev-parse HEAD)" ] || { echo "host/nitros9/turboku.dsk is of another commit of $TURBOKU: run tools/turboku-dsk.sh and commit it" >&2; exit 1; }
 # FUZIX must come from the files here
 for f in build.sh split.py Dockerfile multicomp09.patch; do
 	tar xzOf "$FUZIX_OUT/fuzix6809-source.tar.gz" fuzix6809-source/$f | cmp - fuzix6809/$f
@@ -28,9 +31,11 @@ done
 # the bitstream must be newer than all that goes into it
 NEW=$(find common m6809 -name '*.v' -newer $FS -o -name '*.vhd' -newer $FS -o -name '*.hex' -newer $FS -o -name '*.cst' -newer $FS -o -name '*.sdc' -newer $FS -o -name '*.tcl' -newer $FS)
 [ -z "$NEW" ] || [ -n "${FS_CHECKED:-}" ] || { echo "newer than the bitstream: $NEW" >&2; exit 1; }
+mkdir -p build
 python3 tools/bin2hex.py $KIT/nitros9-runtime/6809M.bin build/rom.check 8192
 cmp build/rom.check m6809/rom6809.hex
 
+if [ -z "${BIN:-}" ]; then
 CARGO=${CARGO_EXE:-$(ls /mnt/c/Users/*/.cargo/bin/cargo.exe | head -1)}
 M=$(wslpath -w host/Cargo.toml)
 T=$(wslpath -w host)'\target\release-windows'
@@ -44,6 +49,7 @@ BIN=host/target/release-windows/x86_64-pc-windows-msvc/release
 for u in "$(id -un)" "$(basename "$(dirname "$(dirname "$(dirname "$CARGO")")")")"; do
 	! grep -qaiF -e "\\$u\\" -e "/$u/" $BIN/tn20k.exe $BIN/tn20k-gui.exe || { echo "the programs name the user $u" >&2; exit 1; }
 done
+fi
 
 N=tn20k-$V-windows-x64
 rm -rf "$DIST"
@@ -74,8 +80,8 @@ sh "$TURBOKU/demo/race/c/build.sh" "$FUZIX_SRC" "$RACE"
 cp "$TURBOKU/LICENSE" $Z/TURBOKU-LICENSE.txt
 for f in LICENCE CREDITS; do tar xzOf "$FUZIX_OUT/fuzix6809-source.tar.gz" fuzix6809-source/$f > $Z/FUZIX-$f.txt; done
 # the manuals' links to each other, and those into the project
-sed "s|(ja/manual.md)|(manual-ja.md)|; s|(\.\./README.md|($G/blob/$V/README.md|g; s|(\.\./fuzix6809)|($G/tree/$V/fuzix6809)|; s|(\(\.\./\)*tn20k-gui.png)|($G/raw/$V/docs/tn20k-gui.png)|" docs/manual.md > $Z/manual.md
-sed "s|(\.\./manual.md)|(manual.md)|; s|(README.md|($G/blob/$V/docs/ja/README.md|g; s|(\.\./\.\./fuzix6809)|($G/tree/$V/fuzix6809)|; s|(\(\.\./\)*tn20k-gui.png)|($G/raw/$V/docs/tn20k-gui.png)|" docs/ja/manual.md > $Z/manual-ja.md
+sed "s|(ja/manual.md)|(manual-ja.md)|; s|(\.\./README.md|($G/blob/$V/README.md|g; s|(\.\./fuzix6809)|($G/tree/$V/fuzix6809)|; s|(\(\.\./\)*\([a-z0-9-]*\.png\))|($G/raw/$V/docs/\2)|" docs/manual.md > $Z/manual.md
+sed "s|(\.\./manual.md)|(manual.md)|; s|(README.md|($G/blob/$V/docs/ja/README.md|g; s|(\.\./\.\./fuzix6809)|($G/tree/$V/fuzix6809)|; s|(\(\.\./\)*\([a-z0-9-]*\.png\))|($G/raw/$V/docs/\2)|" docs/ja/manual.md > $Z/manual-ja.md
 cp $Z/*.img $Z/manual*.md $D/
 cp $Z/FUZIX-*.txt $Z/TURBOKU-LICENSE.txt $D/LICENSES/
 cp "$FUZIX_OUT/fuzix6809-source.tar.gz" $DIST/

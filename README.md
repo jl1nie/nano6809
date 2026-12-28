@@ -2,6 +2,50 @@ English | [日本語](docs/ja/README.md)
 
 # rs6809-fpga
 
+**A 6809 computer of your own, on a small FPGA board.** NitrOS-9 and FUZIX, a Unix, run on a real 6809 in the FPGA of a Sipeed Tang Nano 20K. One USB cable to the PC is enough.
+
+![tn20k-gui with TurboKu on NitrOS-9](docs/tn20k-gui.png)
+
+## What you can do with it
+
+- **Use two systems for 8-bit computers.** NitrOS-9 Level 2, which continues the OS-9 of the 1980s, with 1 MB and BASIC09; and FUZIX, a Unix of today for small machines, with its shell, `vi` and games. The machine is about as fast as a 6809 at 6.5 MHz.
+- **See it on a real screen.** The board draws its own amber text on HDMI, 80 by 25, with a terminal made in hardware.
+- **Write programs on the machine itself.** [TurboKu](#turboku-write-programs-on-the-6809) is an editor and compiler in one: F9 compiles, F4 runs.
+- **Start without an SD card.** An image on the PC is the disk, over the USB cable. An SD card works too.
+- **Do it all in one app.** `tn20k-gui`, for Windows, macOS and Linux, writes the board, boots the systems, is their terminal, and copies files to and from NitrOS-9 disks. It makes a NitrOS-9 disk for you, too.
+- **Try it without the board.** The app has an emulator that runs the same images, at the board's speed or as fast as your PC can.
+- **Look into the CPU.** The ICE of [rs6809](https://github.com/jl1nie/rs6809) drives the CPU in the FPGA: stop, step, breakpoints (verified in simulation, not yet on the board). A 68000 machine is here as well, also only simulated so far.
+
+## Try it
+
+1. Get the [latest release](https://github.com/jl1nie/rs6809-fpga/releases/latest) and start `tn20k-gui`. There is one archive for each of Windows, macOS (Apple silicon) and Linux, with everything in it.
+2. With a Tang Nano 20K: the cog, **Write the board's flash…**, once. Without one: the cog, **Emulator**.
+3. Press **Boot**. FUZIX starts; log in as `root`.
+
+Gowin's FPGA tools are not needed; macOS and Linux use openFPGALoader for step 2. **[The manual](docs/manual.md)** goes through every step, with pictures.
+
+## TurboKu: write programs on the 6809
+
+What if the 6809 had had its own Turbo Pascal? **[TurboKu](https://github.com/jl1nie/turboku)** is that: an editor and a compiler for a small modern language, `ku`, and all of it runs on the 6809. An error puts the cursor on its line. It is on the FUZIX disk of the release and on the NitrOS-9 disk that the app makes.
+
+```
+fn gcd(a: u16, b: u16) -> u16 {
+    if b == 0 { return a }
+    return gcd(b, a % b)
+}
+fn main() {
+    print("gcd(1071, 462) = {gcd(1071, 462)}\n")
+}
+```
+
+- **Native code.** Six classic benchmarks take 16.2 seconds on this board; the same programs in C, from GCC 4.6.4 with `-O2`, take 34.0.
+- **It compiles itself.** The compiler is written in `ku`, and this board has built it from its source.
+- **Modern, but small.** Type inference, `enum` and `match`, no null, checked arrays. `hello.ku` is 635 bytes with `-O2`.
+
+On FUZIX: `cd /usr/src/ku/examples`, then `tku hello.ku`. On NitrOS-9: `chd /dd/examples`, then `tku hello.ku`. The language, a tour and the source are at **<https://github.com/jl1nie/turboku>**.
+
+## The machines
+
 The machines of [rs6809](https://github.com/jl1nie/rs6809) on a Sipeed Tang Nano 20K (Gowin GW2AR-18), with rs6809's ICE driving the real CPU on the FPGA.
 
 | Machine | CPU | Memory | Devices | Software |
@@ -62,13 +106,15 @@ A [release](https://github.com/jl1nie/rs6809-fpga/releases) has the 6809 machine
 2. In `tn20k-gui`, the cog, "Write the board's flash…" saves what is in the board's flash and writes the bitstream there. From then on the board starts as the 6809 machine. The saved file, chosen as the bitstream, puts the old contents back.
 3. Add a disk image in the settings, close them and press **Boot**. The release has FUZIX with the [ku](https://github.com/jl1nie/turboku) compiler and its editor TurboKu: `fuzix6809-system.img`, and the games as a second disk.
 
-The same with the command line: `tn20k --save-flash before.bin`, then `tn20k --write-flash rs6809fpga_6809.fs`. For macOS (Apple silicon) and Linux the release has the programs without the bitstream, which is a file of its own there; they write the flash with [openFPGALoader](https://github.com/trabucayre/openFPGALoader). The macOS one runs with a board, but has not written its flash yet; the Linux one has not been tried with a board.
+The same with the command line: `tn20k --save-flash before.bin`, then `tn20k --write-flash rs6809fpga_6809.fs`. The archives for macOS (Apple silicon) and Linux have the same; there the programs write the flash with [openFPGALoader](https://github.com/trabucayre/openFPGALoader). The macOS one runs with a board, but has not written its flash yet; the Linux one has not been tried with a board.
 
 ### Disk images
 
 FUZIX for the 6809 machine is in the release, with its source; `sh fuzix6809/build.sh OUTDIR` makes it from upstream's (in docker, about a minute). It is FUZIX's Multicomp09 port with one patch, `fuzix6809/multicomp09.patch`. `tools/make-release.sh` puts ku and TurboKu on that disk with `demo/disk.sh` of [turboku](https://github.com/jl1nie/turboku).
 
-NitrOS-9 carries no explicit licence, so it is not in the release. A Level 1 disk with BASIC09 is in the [NitrOS-9 kit](https://raw.githubusercontent.com/kyo-ta04/nitros9-basic09-starter-kit/bf60370cfa180636cde3ee305d089d94872de82a/nitros9-runtime/NOS9_mc09_basic09.dsk); the Level 2 disk is built in rs6809 with `python3 scripts/build-level2-disk.py --tools`.
+NitrOS-9 is not in the release. `tn20k-gui` makes a disk of it on your computer, Level 2 with BASIC09, ku and TurboKu: **Make a NitrOS-9 disk…** in the settings. It downloads NitrOS-9's source and BASIC09 from the [NitrOS-9 kit](https://github.com/kyo-ta04/nitros9-basic09-starter-kit) at a fixed commit, checks them, and assembles NitrOS-9 with LWTOOLS' assembler, which is built in. The NitrOS-9 project names the GPL version 2 as its licence, but it continues Microware's OS-9, and BASIC09 says "all rights reserved": we found no permission to pass that on, so do not give the disk to others. The same disk with Microware C, but without TurboKu, is built in rs6809 with `python3 scripts/build-level2-disk.py --tools`.
+
+What `tn20k-gui` has for this is in `host/nitros9` (the list of the files and what is changed in them) and `host/lwasm`. `tools/turboku-dsk.sh` renews the ku compiler and TurboKu there; `TN20K_KIT=https cargo test --features gui nitros9` makes the disk, boots it and compiles on it.
 
 ## Building
 
@@ -119,6 +165,8 @@ python3 tools/mksd68k.py sd68k.img \
 sudo dd if=sd68k.img of=/dev/sdX bs=1M conv=sparse,fsync
 ```
 
+For FUZIX, for the programs that write a card, and for starting from it with `tn20k-gui`, see [the manual](docs/manual.md#4-with-an-sd-card).
+
 Disk writes go to the card. Keep a copy of the images to write back.
 
 ## Using it
@@ -149,16 +197,18 @@ E:q
 
 The same as `tn20k` with a window (Windows, macOS and Linux; `make gui`, or `cargo build --release --features gui` in `host/`):
 
-![tn20k-gui](docs/tn20k-gui.png)
-
 It is a terminal, a VT100 with its line drawing set (`ESC ( 0`), in the font of the HDMI output.
 
 - **Boot**, **Reset** and **Stop** are above the terminal, and beside them what Boot starts.
 - The settings (the cog) say what that is: one of your images or the SD card in the board, and the system. An image shows which systems it has; what is on the card cannot be seen from the PC, so choose the one it has (**CamelForth only** types nothing). Card images (`.img`) and bare OS-9 disks (`.dsk`, 256-byte sectors) both work. While the machine runs, a change counts from the next Boot. With the card, **Connect only** joins a running machine without a reset.
-- A switch says whether what the OS writes is saved in the image; **not saved** above the terminal warns that it is not. A second disk (`--disk2`) is chosen there too, once a data disk is in the list.
+- A switch says whether what the OS writes is saved in the image; **not saved** above the terminal warns that it is not. A second disk (`--disk2`) is chosen beside it.
+- Images of the same name are told apart by their directory and date. When a file is replaced, by a new build for example, the list follows; a machine that still runs from the old file says so, and **Boot** or **Reset** takes the new one.
+- **Images folder** opens `TangNano20K` in your documents. All images in it are in the list by themselves, and new disks are saved there at first.
 - **Fill in the date and time** in the settings answers the questions of NitrOS-9 and FUZIX at a boot with the PC's time. It is off at first: they are then yours to answer.
-- **Files…** at an image with a NitrOS-9 disk: copy files between it and the PC, make directories, delete. Line ends of texts are converted (OS-9 uses CR). The image the machine is using is locked; stop first. The changes go straight into the file: work on a copy.
-- **New data disk…** makes an empty disk for NitrOS-9 (`--new-disk`), to be the second disk of an image.
+- **Look inside…** at an image with a NitrOS-9 disk: **Put files into the image…** copies files of the PC into the folder shown (or drop them on the window); tick files to save them on the PC or to delete them. A click opens a folder. Line ends of texts are converted (OS-9 uses CR). The image the machine is using is locked; stop first. The changes go straight into the file: work on a copy.
+- **Make a NitrOS-9 disk…** downloads what is needed, makes the disk where you say, and boots it: see [Disk images](#disk-images). It needs `curl`, which Windows 10 and macOS have. The disk is 1 MB with about half of it free; a second disk gives more room.
+- **New empty disk…**, in the choice of the second disk, makes one for NitrOS-9 (`--new-disk`).
+- **Emulator**, at the top of the settings, runs the same images without a board, on the CPU and the Multicomp of [rs6809](https://github.com/jl1nie/rs6809). It is about as fast as the board (6.5 MHz of a real 6809); the clock goes from 1 to 1000 MHz, also while it runs, and the timer stays at 50 Hz. The speed that it really reaches is above the terminal, amber if the PC cannot keep up. It has no SD card and no ICE: for that use rs6809 itself.
 - Also in the settings: the colour (amber, green, or the white of a VT100), the port and its speed, and writing the board's flash.
 
 Keys go to NitrOS-9 as they are: Ctrl-E stops a program (Ctrl-C too, but BASIC09 ignores it). Ctrl-S and Ctrl-Q do not hold the output, as the console's descriptor has flow control off.
@@ -300,5 +350,7 @@ The simulated UART runs at 1 Mbaud (32 clocks per bit) and the 68000 boot ROM ha
 ## License
 
 The console font (`common/font8x16.hex`) is Spleen, BSD-2-Clause (`common/LICENSE.spleen`).
+
+The assembler in `host/lwasm` is LWTOOLS 4.25 (William Astle), GPL-3.0-or-later. `host/nitros9/turboku.dsk` is [turboku](https://github.com/jl1nie/turboku), MIT.
 
 GPL-3.0 (see [LICENSE](LICENSE)): the CPU cores (cpu09p, fx68k) and MiSTeryNano's SD controller (`sd_rw.v`, `sdcmd_ctrl.v`) are GPL-3.0, and the SD card model in `sim/sdcard.h` is adapted from MiSTeryNano's. Grant Searle's Multicomp files and Neal Crook's mem_mapper2 are not GPL-compatible and are not used; the Multicomp devices were written from rs6809's specification. rs6809 itself stays under the MIT license.
