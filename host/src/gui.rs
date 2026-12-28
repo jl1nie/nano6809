@@ -1031,6 +1031,12 @@ impl App {
         s.mhz.filter(|_| s.state == State::Running)
     }
 
+    /// Faster than the board, a CPU that waits for a key jumps to any clock:
+    /// that is no speed to show.
+    fn waits(&self) -> bool {
+        self.mhz > iss::BOARD_MHZ && self.engine.shared().waits
+    }
+
     /// Amber if this computer cannot keep up with the clock.
     fn speed_color(&self, ui: &egui::Ui, now: f32) -> Color32 {
         if now < self.mhz * 0.95 { AMBER } else { ui.visuals().weak_text_color() }
@@ -1058,7 +1064,11 @@ impl App {
                     self.engine.send(Cmd::Clock(self.mhz));
                 }
                 if let Some(now) = self.speed() {
-                    ui.colored_label(self.speed_color(ui, now), format!("runs at {now:.1} MHz"));
+                    if self.waits() {
+                        ui.weak("idle");
+                    } else {
+                        ui.colored_label(self.speed_color(ui, now), format!("runs at {now:.1} MHz"));
+                    }
                 }
             });
             ui.weak(if self.mhz > iss::BOARD_MHZ {
@@ -1307,7 +1317,9 @@ impl App {
                 if look::cog(ui, self.over == Over::Settings).on_hover_text("Settings: disk, system, colour, board").clicked() {
                     self.over = Over::Settings;
                 }
-                if let Some(now) = self.speed() {
+                if self.speed().is_some() && self.waits() {
+                    ui.weak("idle").on_hover_text("The 6809 waits, for a key for example");
+                } else if let Some(now) = self.speed() {
                     let about = if now < self.mhz * 0.95 { "This computer cannot keep up with the clock in the settings, and the system's time falls behind" } else { "The emulator's speed" };
                     ui.colored_label(self.speed_color(ui, now), format!("{now:.1} MHz")).on_hover_text(about);
                 }
@@ -2267,7 +2279,7 @@ mod tests {
         let mut boots = blank(2880, "TEST");
         boots[34 * 36 * 256..][..4].copy_from_slice(b"OS\x20\xfe"); // it stays there
         boots[0x17] = 1;
-        std::fs::write(&image, boots).unwrap();
+        std::fs::write(&image, &boots).unwrap();
         let mut h = window(&image, Some("tcp:127.0.0.1:1".into()), true);
         h.run_steps(3);
         click(&mut h, "Close");
@@ -2316,7 +2328,30 @@ mod tests {
         assert!(h.query_by_label_contains("The speed of the real board").is_some());
         assert_eq!(h.state().mhz, iss::BOARD_MHZ);
         click(&mut h, "Close");
+        // one that only waits, CWAI in a loop: a speed is shown at the board's clock alone
         click(&mut h, "Stop");
+        boots[34 * 36 * 256..][..6].copy_from_slice(b"OS\x3c\xff\x20\xfc");
+        std::fs::write(&image, &boots).unwrap();
+        click(&mut h, "Boot");
+        let until = |h: &mut Harness<App>, what: &str, f: &dyn Fn(&Harness<App>) -> bool| {
+            for _ in 0..500 {
+                h.run_steps(1);
+                if f(h) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            panic!("{what}: {}", h.state().engine.shared().term.screen().contents());
+        };
+        until(&mut h, "waits", &|h| h.state().engine.shared().waits);
+        h.run_steps(2);
+        assert!(h.query_by_label("idle").is_none() && h.query_by_label_contains(" MHz").is_some());
+        h.state_mut().mhz = 100.0;
+        h.state_mut().engine.send(Cmd::Clock(100.0));
+        until(&mut h, "idle", &|h| h.query_by_label("idle").is_some());
+        assert!(h.query_by_label_contains(" MHz").is_none());
+        click(&mut h, "Stop");
+        assert!(h.query_by_label("idle").is_none());
         drop(h);
         std::fs::remove_dir_all(d).unwrap();
     }

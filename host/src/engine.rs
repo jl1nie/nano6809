@@ -64,6 +64,8 @@ pub struct Shared {
     pub writes: u64,
     /// How fast the emulator really is, in MHz.
     pub mhz: Option<f32>,
+    /// Its CPU mostly waits: then mhz does not say what this computer can do.
+    pub waits: bool,
     pub error: Option<String>,
     pub ice: Result<u16, String>,
 }
@@ -92,6 +94,7 @@ impl Engine {
             reads: 0,
             writes: 0,
             mhz: None,
+            waits: false,
             error: None,
             ice,
         }));
@@ -226,8 +229,11 @@ impl Worker {
             if from.0.elapsed() >= Duration::from_secs(1) {
                 let to = (Instant::now(), board.cycles());
                 // none after a reset: it begins at 0 again
-                if let Some(n) = to.1.zip(from.1).and_then(|(b, a)| b.checked_sub(a)) {
-                    self.set(|s| s.mhz = Some((n as f64 / (to.0 - from.0).as_secs_f64() / 1e6) as f32));
+                if let Some((n, waited)) = to.1.zip(from.1).and_then(|(b, a)| Some((b.0.checked_sub(a.0)?, b.1.checked_sub(a.1)?))) {
+                    self.set(|s| {
+                        s.mhz = Some((n as f64 / (to.0 - from.0).as_secs_f64() / 1e6) as f32);
+                        s.waits = waited > n / 2;
+                    });
                 }
                 from = to;
             }
@@ -284,8 +290,8 @@ trait Guest {
     /// Sectors read and written.
     fn counts(&self) -> (u64, u64);
     fn set_clock(&mut self, _: f32) {}
-    /// Of the emulator's CPU so far.
-    fn cycles(&self) -> Option<u64> {
+    /// Of the emulator's CPU so far: all, and those in which it waited.
+    fn cycles(&self) -> Option<(u64, u64)> {
         None
     }
     fn ice(&mut self) -> Vec<u8> {
@@ -336,7 +342,7 @@ impl Guest for Iss {
     fn set_clock(&mut self, mhz: f32) {
         Iss::set_clock(self, mhz);
     }
-    fn cycles(&self) -> Option<u64> {
+    fn cycles(&self) -> Option<(u64, u64)> {
         Some(Iss::cycles(self))
     }
 }
