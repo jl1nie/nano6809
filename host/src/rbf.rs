@@ -183,6 +183,7 @@ impl Volume {
             let [(at, _)] = v.segments(fd)?[..] else { return Err(bad("the boot file is in pieces")) };
             v.data[0x15..0x18].copy_from_slice(&(at as u32).to_be_bytes()[1..]);
             v.data[0x18..0x1a].copy_from_slice(&(file.len() as u16).to_be_bytes());
+            v.data[0x1a..0x1f].copy_from_slice(&date); // when it was made
             Ok(())
         })
     }

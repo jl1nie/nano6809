@@ -510,6 +510,7 @@ pub(crate) mod tests {
         let ex = v.find(v.root(), "EXAMPLES").unwrap().unwrap().fd;
         assert!(v.find(ex, "hello").unwrap().is_some(), "the program is not in the image");
         println!("{} sectors free", v.free_sectors());
+        assert_eq!(v.bytes()[0x1a..0x1f], date);
         std::fs::remove_dir_all(d).unwrap();
     }
 }
