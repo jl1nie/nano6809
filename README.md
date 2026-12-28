@@ -10,7 +10,7 @@ English | [日本語](docs/ja/README.md)
 
 - **Use two systems for 8-bit computers.** NitrOS-9 Level 2, which continues the OS-9 of the 1980s, with 1 MB and BASIC09; and FUZIX, a Unix of today for small machines, with its shell, `vi` and games. The machine is about as fast as a 6809 at 6.5 MHz.
 - **See it on a real screen.** The board draws its own amber text on HDMI, 80 by 25, with a terminal made in hardware.
-- **Write programs on the machine itself.** [TurboKu](https://github.com/jl1nie/turboku) is an editor and compiler in the style of the time: F9 compiles, F4 runs. Its language, ku, is compiled by a compiler written in ku, on the 6809.
+- **Write programs on the machine itself.** [TurboKu](#turboku-write-programs-on-the-6809) is an editor and compiler in one: F9 compiles, F4 runs.
 - **Start without an SD card.** An image on the PC is the disk, over the USB cable. An SD card works too.
 - **Do it all in one app.** `tn20k-gui`, for Windows, macOS and Linux, writes the board, boots the systems, is their terminal, and copies files to and from NitrOS-9 disks. It makes a NitrOS-9 disk for you, too.
 - **Try it without the board.** The app has an emulator that runs the same images, at the board's speed or as fast as your PC can.
@@ -23,6 +23,26 @@ English | [日本語](docs/ja/README.md)
 3. Press **Boot**. FUZIX starts; log in as `root`.
 
 Gowin's FPGA tools are not needed; macOS and Linux use openFPGALoader for step 2. **[The manual](docs/manual.md)** goes through every step, with pictures.
+
+## TurboKu: write programs on the 6809
+
+What if the 6809 had had its own Turbo Pascal? **[TurboKu](https://github.com/jl1nie/turboku)** is that: an editor and a compiler for a small modern language, `ku`, and all of it runs on the 6809. An error puts the cursor on its line. It is on the FUZIX disk of the release and on the NitrOS-9 disk that the app makes.
+
+```
+fn gcd(a: u16, b: u16) -> u16 {
+    if b == 0 { return a }
+    return gcd(b, a % b)
+}
+fn main() {
+    print("gcd(1071, 462) = {gcd(1071, 462)}\n")
+}
+```
+
+- **Native code.** Six classic benchmarks take 16.2 seconds on this board; the same programs in C, from GCC 4.6.4 with `-O2`, take 34.0.
+- **It compiles itself.** The compiler is written in `ku`, and this board has built it from its source.
+- **Modern, but small.** Type inference, `enum` and `match`, no null, checked arrays. `hello.ku` is 635 bytes with `-O2`.
+
+On FUZIX: `cd /usr/src/ku/examples`, then `tku hello.ku`. On NitrOS-9: `chd /dd/examples`, then `tku hello.ku`. The language, a tour and the source are at **<https://github.com/jl1nie/turboku>**.
 
 ## The machines
 
