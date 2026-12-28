@@ -947,7 +947,7 @@ impl App {
                 let label = ui.label("Clock");
                 let slider = egui::Slider::new(&mut self.mhz, 1.0..=iss::MOST_MHZ).logarithmic(true).step_by(0.5).suffix(" MHz");
                 let mut changed = ui.add(slider).labelled_by(label.id).on_hover_text("Also while it runs").changed();
-                if ui.button("As the board").clicked() {
+                if ui.button("Real board speed").clicked() {
                     self.mhz = iss::BOARD_MHZ;
                     changed = true;
                 }
@@ -957,6 +957,13 @@ impl App {
                 if let Some(now) = self.speed() {
                     ui.colored_label(self.speed_color(ui, now), format!("runs at {now:.1} MHz"));
                 }
+            });
+            ui.weak(if self.mhz > iss::BOARD_MHZ {
+                "Faster than the real board: uses more of this computer's CPU and battery."
+            } else if self.mhz < iss::BOARD_MHZ {
+                "Slower than the real board."
+            } else {
+                "The speed of the real board, a Tang Nano 20K."
             });
         }
         let item = self.chosen.filter(|_| !self.card).and_then(|i| self.items.get(i));
@@ -2090,7 +2097,13 @@ mod tests {
         reaches(&mut h, 2.0);
         click(&mut h, "Settings");
         assert!(h.query_by_label_contains("runs at").is_some());
-        click(&mut h, "As the board");
+        assert!(h.query_by_label_contains("Slower than the real board").is_some());
+        h.state_mut().mhz = 100.0;
+        h.run_steps(2);
+        assert!(h.query_by_label_contains("Faster than the real board").is_some());
+        click(&mut h, "Real board speed");
+        h.run_steps(2);
+        assert!(h.query_by_label_contains("The speed of the real board").is_some());
         assert_eq!(h.state().mhz, iss::BOARD_MHZ);
         click(&mut h, "Close");
         click(&mut h, "Stop");
