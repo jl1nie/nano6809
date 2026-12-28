@@ -18,7 +18,7 @@
 
 ## 試してみる
 
-1. [最新のリリース](https://github.com/jl1nie/rs6809-fpga/releases/latest)をダウンロードし、`tn20k-gui` を起動する。Windows は zip 1 つに全部入っている。macOS と Linux では `fuzix6809.zip` と `rs6809fpga_6809.fs` もダウンロードし、中のイメージとビットストリームをプログラムと同じフォルダに置く。
+1. [最新のリリース](https://github.com/jl1nie/rs6809-fpga/releases/latest)をダウンロードし、`tn20k-gui` を起動する。Windows、macOS（Apple シリコン）、Linux 用にそれぞれ 1 つのファイルがあり、必要なものは全部入っている。
 2. Tang Nano 20K があれば、歯車の **Write the board's flash…** で最初に 1 回だけ書き込む。なければ、歯車で **Emulator** を選ぶ。
 3. **Boot** を押すと FUZIX が起動する。`root` でログインする。
 

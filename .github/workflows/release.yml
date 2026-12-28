@@ -1,13 +1,13 @@
-# All files of a release, as a draft: FUZIX's images with ku and TurboKu, the
-# Windows zip, and by programs.yml what macOS and Linux need. Run by hand with
-# the tag. Gowin EDA does not run here: the bitstream is the latest release's,
+# The tests, and all files of a release: FUZIX's images with ku and TurboKu, and
+# an archive with everything for each system. In a pull request that is all; run
+# by hand with the tag, it makes a draft of the release. Gowin EDA does not run here: the bitstream is the latest release's,
 # and this stops if its source has changed since. Try the images on the board,
 # then publish the draft; that makes the tag.
 name: release
 
 on:
   pull_request:
-    paths: ["fuzix6809/**", "host/nitros9/turboku.commit", "tools/make-release.sh", "tools/release-*", "docs/manual.md", "docs/ja/manual.md", ".github/workflows/release.yml"]
+    paths: ["host/**", "fuzix6809/**", "tools/**", "docs/manual.md", "docs/ja/manual.md", ".github/workflows/**"]
   workflow_dispatch:
     inputs:
       tag:
@@ -116,32 +116,51 @@ jobs:
             dist/*.fs
             dist/SHA256SUMS
 
+  programs:
+    uses: ./.github/workflows/programs.yml
+
+  pack:
+    needs: [files, programs]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: all
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tn20k-*
+          merge-multiple: true
+          path: all
+      - run: |
+          sh tools/pack-unix.sh all | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir try && tar xzf all/tn20k-linux-x64.tar.gz -C try && ls -lR try | head -40
+          try/tn20k-linux-x64/tn20k --help | head -1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: all
+
   draft:
     if: github.event_name == 'workflow_dispatch'
-    needs: files
+    needs: pack
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: release-files
+          name: release
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag }}
         run: |
+          sha256sum -c SHA256SUMS
           if S=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
             [ "$S" = true ] || { echo "$TAG is published already" >&2; exit 1; }
           else
             gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TAG" --notes "To be written."
           fi
           gh release upload "$TAG" --clobber *.zip *.gz *.fs SHA256SUMS
-
-  programs:
-    needs: draft
-    permissions:
-      contents: write
-    uses: ./.github/workflows/programs.yml
-    with:
-      tag: ${{ inputs.tag }}

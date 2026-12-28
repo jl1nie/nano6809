@@ -4,14 +4,31 @@ English | [日本語](ja/manual.md)
 
 For the release: the board, a USB cable and a PC. No SD card (it works with one, too) and no FPGA tools are needed. Without a board, the emulator in the app runs the same systems. An HDMI display is optional: the board shows its console there by itself ([more](#on-an-hdmi-display)).
 
+## The app: get it and start it
+
+Take the archive for your computer from the [release](https://github.com/jl1nie/rs6809-fpga/releases/latest). Everything is in it: the app `tn20k-gui`, FUZIX with its games, the bitstream for the board, and this manual. The programs are not signed, so the system may ask at the first start.
+
+- **Windows**, `tn20k-…-windows-x64.zip`: right-click it, **Extract All…**, and start `tn20k-gui.exe` in the new folder, not inside the zip. If Windows shows "Windows protected your PC": **More info**, then **Run anyway**.
+- **macOS** with Apple silicon, `tn20k-macos-arm64.tar.gz`: a double click unpacks it. Then in Terminal, in the folder where it is:
+
+  ```sh
+  xattr -dr com.apple.quarantine tn20k-macos-arm64
+  tn20k-macos-arm64/tn20k-gui
+  ```
+
+- **Linux**, `tn20k-linux-x64.tar.gz`: `tar xzf tn20k-linux-x64.tar.gz`, then `tn20k-linux-x64/tn20k-gui`. For the board your user needs access to the serial port, in most systems the group `dialout`.
+
+Leave the files together in that folder: at the first start the app finds FUZIX and its games beside itself.
+
+**A new version** comes in a folder of its own. What you saved in FUZIX is in `fuzix6809-system.img` of the old one. To keep an image from one version to the next, move it into the [images folder](#the-settings).
+
 ## 1. Write the machine to the board (once)
 
 The bitstream, `rs6809fpga_6809.fs`, makes the FPGA a 6809 computer. It is written to the board's flash once; from then on the board starts as that machine whenever it has power. For the emulator alone this is not needed.
 
 **Before:**
 
-- The bitstream is in the Windows zip. For macOS and Linux it is a file of its own in the [release](https://github.com/jl1nie/rs6809-fpga/releases): put it beside `tn20k-gui`.
-- Windows: right-click the zip, **Extract All…**, and start `tn20k-gui.exe` in the new folder, not inside the zip. The programs are not signed, so Windows may show "Windows protected your PC": **More info**, then **Run anyway**. Nothing else is needed: Windows installs FTDI's driver by itself when it is online. If the board is not found, get it from <https://ftdichip.com/drivers/>.
+- Windows needs nothing else: it installs FTDI's driver by itself when it is online. If the board is not found, get it from <https://ftdichip.com/drivers/>.
 - macOS and Linux need [openFPGALoader](https://github.com/trabucayre/openFPGALoader) (macOS: `brew install openfpgaloader`).
 
 **Writing:**
@@ -53,7 +70,7 @@ A system needs a disk. There are three ways, and all of them use `tn20k-gui`:
 
 **FUZIX, the first time:**
 
-1. Start `tn20k-gui`. If the images of the release are in its directory, FUZIX is chosen already, with its games as the second disk. If not: the cog, **Add an image…**, and choose `fuzix6809-system.img`.
+1. Start `tn20k-gui`. FUZIX is chosen already, with its games as the second disk. If the list has other images: the cog, **Add an image…**, and choose `fuzix6809-system.img`.
 2. Without a board: the cog, **Emulator**, **Close**.
 3. Press **Boot**. The program resets the machine and types `FUZIX` for you.
 4. Answer the questions for the date and the time, or press Enter at each. At `login:` type `root`.

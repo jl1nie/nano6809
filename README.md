@@ -18,7 +18,7 @@ English | [日本語](docs/ja/README.md)
 
 ## Try it
 
-1. Get the [latest release](https://github.com/jl1nie/rs6809-fpga/releases/latest) and start `tn20k-gui`. On Windows everything is in one zip. For macOS and Linux also take `fuzix6809.zip` and `rs6809fpga_6809.fs`, and put the images and the bitstream beside the program.
+1. Get the [latest release](https://github.com/jl1nie/rs6809-fpga/releases/latest) and start `tn20k-gui`. There is one archive for each of Windows, macOS (Apple silicon) and Linux, with everything in it.
 2. With a Tang Nano 20K: the cog, **Write the board's flash…**, once. Without one: the cog, **Emulator**.
 3. Press **Boot**. FUZIX starts; log in as `root`.
 
@@ -106,7 +106,7 @@ A [release](https://github.com/jl1nie/rs6809-fpga/releases) has the 6809 machine
 2. In `tn20k-gui`, the cog, "Write the board's flash…" saves what is in the board's flash and writes the bitstream there. From then on the board starts as the 6809 machine. The saved file, chosen as the bitstream, puts the old contents back.
 3. Add a disk image in the settings, close them and press **Boot**. The release has FUZIX with the [ku](https://github.com/jl1nie/turboku) compiler and its editor TurboKu: `fuzix6809-system.img`, and the games as a second disk.
 
-The same with the command line: `tn20k --save-flash before.bin`, then `tn20k --write-flash rs6809fpga_6809.fs`. For macOS (Apple silicon) and Linux the release has the programs without the bitstream, which is a file of its own there; they write the flash with [openFPGALoader](https://github.com/trabucayre/openFPGALoader). The macOS one runs with a board, but has not written its flash yet; the Linux one has not been tried with a board.
+The same with the command line: `tn20k --save-flash before.bin`, then `tn20k --write-flash rs6809fpga_6809.fs`. The archives for macOS (Apple silicon) and Linux have the same; there the programs write the flash with [openFPGALoader](https://github.com/trabucayre/openFPGALoader). The macOS one runs with a board, but has not written its flash yet; the Linux one has not been tried with a board.
 
 ### Disk images
 
