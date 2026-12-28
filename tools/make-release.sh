@@ -31,6 +31,7 @@ done
 # the bitstream must be newer than all that goes into it
 NEW=$(find common m6809 -name '*.v' -newer $FS -o -name '*.vhd' -newer $FS -o -name '*.hex' -newer $FS -o -name '*.cst' -newer $FS -o -name '*.sdc' -newer $FS -o -name '*.tcl' -newer $FS)
 [ -z "$NEW" ] || [ -n "${FS_CHECKED:-}" ] || { echo "newer than the bitstream: $NEW" >&2; exit 1; }
+mkdir -p build
 python3 tools/bin2hex.py $KIT/nitros9-runtime/6809M.bin build/rom.check 8192
 cmp build/rom.check m6809/rom6809.hex
 
