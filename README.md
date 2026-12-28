@@ -19,10 +19,10 @@ English | [日本語](docs/ja/README.md)
 ## Try it
 
 1. Get the [latest release](https://github.com/jl1nie/rs6809-fpga/releases/latest) and start `tn20k-gui`. There is one archive for each of Windows, macOS (Apple silicon) and Linux, with everything in it.
-2. With a Tang Nano 20K: the cog, **Write the board's flash…**, once. Without one: the cog, **Emulator**.
-3. Press **Boot**. FUZIX starts; log in as `root`.
+2. Press **Boot**. FUZIX starts, on the emulator; log in as `root`.
+3. With a Tang Nano 20K: the cog, **Board**, and **Write the board's flash…**, once. Then **Boot** starts the same on the board.
 
-Gowin's FPGA tools are not needed; macOS and Linux use openFPGALoader for step 2. **[The manual](docs/manual.md)** goes through every step, with pictures.
+Gowin's FPGA tools are not needed; macOS and Linux use openFPGALoader for step 3. **[The manual](docs/manual.md)** goes through every step, with pictures.
 
 ## TurboKu: write programs on the 6809
 
@@ -204,11 +204,11 @@ It is a terminal, a VT100 with its line drawing set (`ESC ( 0`), in the font of 
 - A switch says whether what the OS writes is saved in the image; **not saved** above the terminal warns that it is not. A second disk (`--disk2`) is chosen beside it.
 - Images of the same name are told apart by their directory and date. When a file is replaced, by a new build for example, the list follows; a machine that still runs from the old file says so, and **Boot** or **Reset** takes the new one.
 - **Images folder** opens `TangNano20K` in your documents. All images in it are in the list by themselves, and new disks are saved there at first.
-- **Fill in the date and time** in the settings answers the questions of NitrOS-9 and FUZIX at a boot with the PC's time. It is off at first: they are then yours to answer.
+- **Fill in the date and time** in the settings answers the questions of NitrOS-9 and FUZIX at a boot with the PC's time. It is on at first; without it they are yours to answer.
 - **Look inside…** at an image with a NitrOS-9 disk: **Put files into the image…** copies files of the PC into the folder shown (or drop them on the window); tick files to save them on the PC or to delete them. A click opens a folder. Line ends of texts are converted (OS-9 uses CR). The image the machine is using is locked; stop first. The changes go straight into the file: work on a copy.
 - **Make a NitrOS-9 disk…** downloads what is needed, makes the disk where you say, and boots it: see [Disk images](#disk-images). It needs `curl`, which Windows 10 and macOS have. The disk is 1 MB with about half of it free; a second disk gives more room.
 - **New empty disk…**, in the choice of the second disk, makes one for NitrOS-9 (`--new-disk`).
-- **Emulator**, at the top of the settings, runs the same images without a board, on the CPU and the Multicomp of [rs6809](https://github.com/jl1nie/rs6809). It is about as fast as the board (6.5 MHz of a real 6809); the clock goes from 1 to 1000 MHz, also while it runs, and the timer stays at 50 Hz. The speed that it really reaches is above the terminal, amber if the PC cannot keep up. It has no SD card and no ICE: for that use rs6809 itself.
+- **Emulator**, at the top of the settings, is chosen at the first start. It runs the same images without a board, on the CPU and the Multicomp of [rs6809](https://github.com/jl1nie/rs6809). It is about as fast as the board (6.5 MHz of a real 6809); the clock goes from 1 to 1000 MHz, also while it runs, and the timer stays at 50 Hz. The speed that it really reaches is above the terminal, amber if the PC cannot keep up. It has no SD card and no ICE: for that use rs6809 itself.
 - Also in the settings: the colour (amber, green, or the white of a VT100), the port and its speed, and writing the board's flash.
 
 Keys go to NitrOS-9 as they are: Ctrl-E stops a program (Ctrl-C too, but BASIC09 ignores it). Ctrl-S and Ctrl-Q do not hold the output, as the console's descriptor has flow control off.

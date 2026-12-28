@@ -534,6 +534,9 @@ impl App {
         let word = stored("word").and_then(|w| WORDS.into_iter().find(|x| *x == w)).unwrap_or(WORDS[0]);
         let nothing = !o.start && !card && !chosen.is_some_and(|i| items[i].bootable);
         let over = if o.files { Over::Files } else if o.settings || nothing { Over::Settings } else { Over::Nothing };
+        // the first start works for everyone; but up to v0.1.4, which kept
+        // "slow", there was only the board
+        let emulator = o.port.is_none() && stored("slow").is_none();
         let ctx = cc.egui_ctx.clone();
         let mut app = App {
             engine: Engine::new(o.ice_port, move || ctx.request_repaint()),
@@ -549,9 +552,9 @@ impl App {
             port: o.port,
             ports: Vec::new(),
             slow: stored("slow").as_deref() == Some("1"),
-            iss: o.emulator || stored("emulator").as_deref() == Some("1"),
+            iss: o.emulator || stored("emulator").map_or(emulator, |s| s == "1"),
             mhz: stored("mhz").and_then(|m| m.parse().ok()).unwrap_or(iss::BOARD_MHZ),
-            clock: o.clock || stored("clock").as_deref() == Some("1"),
+            clock: o.clock || stored("clock").is_none_or(|s| s == "1"),
             text_ends: true,
             ask: None,
             flash: o.flash.then(|| flashui::Dialog::new(flashui::Board::default())),
@@ -1374,7 +1377,7 @@ impl App {
             ui.painter().image(x.id(), at, uv, Color32::WHITE);
         }
         if state == State::Idle && self.running.0.is_empty() {
-            let what = if self.can_boot() { format!("Press Boot to start {}.\nThe cog has other disks and systems.", self.next()) } else { "Choose a disk with the cog, then press Boot.".into() };
+            let what = if self.can_boot() { format!("Press Boot to start {}.\nThe cog has other disks and systems, and the board.", self.next()) } else { "Choose a disk with the cog, then press Boot.".into() };
             ui.painter().text(area.center(), egui::Align2::CENTER_CENTER, what, egui::FontId::proportional(16.0), PHOSPHORS[self.tube].normal);
         }
     }
@@ -1667,9 +1670,25 @@ mod tests {
         (name, rx)
     }
 
+    /// Settings of an earlier start.
+    struct Kept(&'static [(&'static str, &'static str)]);
+    impl eframe::Storage for Kept {
+        fn get_string(&self, key: &str) -> Option<String> {
+            self.0.iter().find(|k| k.0 == key).map(|k| k.1.into())
+        }
+        fn set_string(&mut self, _: &str, _: String) {}
+        fn remove_string(&mut self, _: &str) {}
+        fn flush(&mut self) {}
+    }
+
+    /// With the board, and the date and time not filled in.
     fn window(image: &Path, port: Option<String>, files: bool) -> Harness<'static, App> {
         let o = Options { image: Some(image.to_str().unwrap().into()), disk2: None, start: !files, discard: false, files, settings: false, clock: false, emulator: false, flash: false, nitros9: false, port, ice_port: 0, boot: None, color: None, typed: None, screenshot: None, after: 0.0, folder: None };
-        Harness::builder().with_size([1100.0, 640.0]).build_eframe(|cc| App::new(cc, o))
+        static KEPT: Kept = Kept(&[("clock", "0"), ("emulator", "0")]);
+        Harness::builder().with_size([1100.0, 640.0]).build_eframe(|cc| {
+            cc.storage = Some(&KEPT);
+            App::new(cc, o)
+        })
     }
 
     fn temp(name: &str) -> PathBuf {
@@ -1681,6 +1700,25 @@ mod tests {
     fn names(p: &Path) -> Vec<String> {
         let v = Volume::open(p.to_str().unwrap()).unwrap();
         v.list(v.root()).unwrap().into_iter().map(|e| e.name).collect()
+    }
+
+    #[test]
+    fn the_first_start_needs_no_board_and_no_answers() {
+        let first = |port: Option<&str>, kept: &'static [(&'static str, &'static str)]| {
+            let o = Options { image: None, disk2: None, start: false, discard: false, files: false, settings: false, clock: false, emulator: false, flash: false, nitros9: false, port: port.map(Into::into), ice_port: 0, boot: None, color: None, typed: None, screenshot: None, after: 0.0, folder: None };
+            let kept: &'static Kept = Box::leak(Box::new(Kept(kept)));
+            let h: Harness<App> = Harness::builder().build_eframe(|cc| {
+                cc.storage = Some(kept);
+                App::new(cc, o)
+            });
+            (h.state().iss, h.state().clock)
+        };
+        assert_eq!(first(None, &[]), (true, true));
+        assert_eq!(first(Some("tcp:127.0.0.1:1"), &[]), (false, true));
+        // v0.1.4 had only the board
+        assert_eq!(first(None, &[("slow", "0"), ("clock", "1")]), (false, true));
+        assert_eq!(first(None, &[("slow", "0"), ("clock", "0"), ("emulator", "0")]), (false, false));
+        assert_eq!(first(None, &[("slow", "0"), ("emulator", "1")]), (true, true));
     }
 
     #[test]

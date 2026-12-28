@@ -16,18 +16,18 @@ macOS: the programs are not signed. After unpacking, in Terminal:
 Linux: your user needs access to the serial port (group dialout) and to USB
 (openFPGALoader's udev rules).
 
-Without a board: start tn20k-gui, press the cog, "Emulator", then "Boot".
+Start tn20k-gui and press "Boot": FUZIX starts on the emulator, with its games.
+Log in as root. End with "reboot", then "Stop": see the manual.
 
 With a board, write the 6809 machine to it once. Install openFPGALoader
-(macOS: brew install openfpgaloader), then in tn20k-gui the cog, "Write the
-board's flash...", or:
+(macOS: brew install openfpgaloader), then in tn20k-gui the cog, "Board",
+"Write the board's flash...", or:
   ./tn20k --save-flash before.bin
   ./tn20k --write-flash rs6809fpga_6809.fs
 
 The Linux programs passed their automatic tests but were not tried with a board.
 
-Press "Boot": FUZIX starts, with its games. Log in as root. End with "reboot",
-then "Stop": see the manual.
+After that "Boot" starts the same on the board, if "Board" is chosen.
 
 If the board was found before and stops answering: unplug its USB cable and
 plug it in again. (Its USB chip can stop; the FPGA is not the cause.)

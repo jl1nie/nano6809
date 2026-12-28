@@ -11,19 +11,22 @@ https://github.com/jl1nie/rs6809-fpga
   fuzix6809-games.img    its games, a second disk
   manual.md, manual-ja.md    how to use it all, in English and Japanese
 
-First time
+Without a board: start tn20k-gui.exe and press "Boot". FUZIX starts on the
+emulator. Log in as root.
+
+First time with a board
 1. Connect the board by USB. Windows installs FTDI's driver by itself when it
    is online; otherwise: https://ftdichip.com/drivers/
-2. Start tn20k-gui.exe, press the cog, then "Write the board's flash...".
-   Choose where to save what is in the flash now, and press "Write to the
-   board". Keep the saved file: it puts the maker's design back.
+2. Start tn20k-gui.exe, press the cog, "Board", then "Write the board's
+   flash...". Choose where to save what is in the flash now, and press "Write
+   to the board". Keep the saved file: it puts the maker's design back.
    With the command line:
      tn20k --save-flash before.bin
      tn20k --write-flash rs6809fpga_6809.fs
-3. Press "Boot": FUZIX is chosen, with its games as the second disk (if you
-   had other images in the list, press the cog, "Add an image..." for the
-   two, and choose them). Log in as root. The console also appears on HDMI.
-   End with "reboot", then "Stop": see the manual.
+3. With "Board" chosen, press "Boot": FUZIX is chosen, with its games as the
+   second disk (if you had other images in the list, press the cog, "Add an
+   image..." for the two, and choose them). Log in as root. The console also
+   appears on HDMI. End with "reboot", then "Stop": see the manual.
 
 If the board was found before and stops answering: unplug its USB cable and
 plug it in again. (Its USB chip can stop; the FPGA is not the cause.)
