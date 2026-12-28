@@ -331,6 +331,11 @@ pub(crate) mod tests {
                 wait(&mut iss, "login:", 60);
                 iss.keys(b"root\r");
                 wait(&mut iss, "# ", 60);
+                // the image of a release has the ku compiler
+                if std::env::var_os("TN20K_KU").is_some() {
+                    iss.keys(b"cp /usr/src/ku/examples/hello.ku /root/h.ku; cd /root; ku -O2 h.ku && ./h\r");
+                    wait(&mut iss, "gcd(1071, 462) = 21", 120);
+                }
             } else {
                 wait(&mut iss, "Time ?", 60);
                 iss.keys(b"2026/12/29 10:00:00\r");

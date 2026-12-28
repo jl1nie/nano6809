@@ -7,6 +7,9 @@ name: programs
 on:
   pull_request:
     paths: ["host/**", "tools/licenses.py", ".github/workflows/programs.yml"]
+  workflow_call: # by release.yml
+    inputs:
+      tag: { type: string, required: true }
   workflow_dispatch:
     inputs:
       tag:
@@ -73,6 +76,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: tn20k-*
           merge-multiple: true
       - env:
           GH_TOKEN: ${{ github.token }}

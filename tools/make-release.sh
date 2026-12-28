@@ -8,6 +8,8 @@
 # FUZIX_SRC is WORK/fuzix6809-source of that build.sh run: its library and docker
 # image make the C programs that ku runs against.
 # DIST: another directory than dist, which is made anew.
+# BIN: where tn20k.exe and tn20k-gui.exe are already; then Windows' cargo is not
+# used, and this runs on any Linux: .github/workflows/release.yml does so.
 set -eu
 cd "$(dirname "$0")/.."
 V=$1
@@ -32,6 +34,7 @@ NEW=$(find common m6809 -name '*.v' -newer $FS -o -name '*.vhd' -newer $FS -o -n
 python3 tools/bin2hex.py $KIT/nitros9-runtime/6809M.bin build/rom.check 8192
 cmp build/rom.check m6809/rom6809.hex
 
+if [ -z "${BIN:-}" ]; then
 CARGO=${CARGO_EXE:-$(ls /mnt/c/Users/*/.cargo/bin/cargo.exe | head -1)}
 M=$(wslpath -w host/Cargo.toml)
 T=$(wslpath -w host)'\target\release-windows'
@@ -45,6 +48,7 @@ BIN=host/target/release-windows/x86_64-pc-windows-msvc/release
 for u in "$(id -un)" "$(basename "$(dirname "$(dirname "$(dirname "$CARGO")")")")"; do
 	! grep -qaiF -e "\\$u\\" -e "/$u/" $BIN/tn20k.exe $BIN/tn20k-gui.exe || { echo "the programs name the user $u" >&2; exit 1; }
 done
+fi
 
 N=tn20k-$V-windows-x64
 rm -rf "$DIST"
