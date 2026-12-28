@@ -336,7 +336,7 @@ impl Dialog {
     }
 
     /// iss: the emulator is to run it. idle: no machine runs.
-    pub fn show(&mut self, ctx: &egui::Context, iss: &mut bool, idle: bool) -> Option<Done> {
+    pub fn show(&mut self, ctx: &egui::Context, iss: &mut bool, idle: bool, place: impl Fn() -> rfd::FileDialog) -> Option<Done> {
         if let Some(end) = self.work.as_ref().and_then(|(_, w)| lock(w).end.take()) {
             let (to, _) = self.work.take().unwrap();
             match end {
@@ -378,7 +378,7 @@ impl Dialog {
             ui.horizontal(|ui| {
                 let make = egui::Button::new("Download, make and boot…").min_size(vec2(0.0, 32.0));
                 if ui.add_enabled(self.work.is_none() && idle, make).on_hover_text("Asks where to save the disk").clicked() {
-                    if let Some(to) = rfd::FileDialog::new().add_filter("NitrOS-9", &["dsk"]).set_file_name("nitros9-level2.dsk").save_file() {
+                    if let Some(to) = place().set_file_name("nitros9-level2.dsk").save_file() {
                         self.run(ui.ctx(), KIT.into(), assembler_command, to);
                     }
                 }

@@ -10,7 +10,7 @@ mod nitros9;
 use chrono::{Datelike, Timelike};
 use eframe::egui::{self, vec2, Color32, Key, RichText};
 use engine::{code, Cmd, Engine, Start, State};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -285,14 +285,43 @@ fn file_name(p: &Path) -> String {
 /// The release's images, beside the program: the system and its second disk.
 const BUNDLED: [&str; 2] = ["fuzix6809-system.img", "fuzix6809-games.img"];
 
+/// Where the images are kept: all in it are in the list by themselves.
+fn images_folder() -> Option<PathBuf> {
+    Some(dirs::document_dir().or_else(dirs::home_dir)?.join("TangNano20K"))
+}
+
+/// The disk images in a directory, in the order of their names.
+fn images_in(d: &Path) -> Vec<String> {
+    let image = |p: &PathBuf| {
+        let end = p.extension().map(|e| e.to_string_lossy().to_lowercase());
+        !file_name(p).starts_with('.') && end.is_some_and(|e| ["img", "dsk", "os9"].contains(&e.as_str())) && p.is_file()
+    };
+    let mut all: Vec<_> = std::fs::read_dir(d).into_iter().flatten().filter_map(|e| Some(e.ok()?.path())).filter(image).map(|p| p.to_string_lossy().into_owned()).collect();
+    all.sort();
+    all
+}
+
+/// Show a directory in the system's file manager.
+fn show_folder(d: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(d)?;
+    let program = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    let mut c = std::process::Command::new(program).arg(d).spawn()?;
+    std::thread::spawn(move || c.wait());
+    Ok(())
+}
+
 /// The list as it was saved, `here` being the program's directory. For a file
-/// that is gone, one of the same name there is taken, as after a change to a
-/// new release; an empty list starts with the release's images. Also the names
-/// of the files that were replaced.
-fn restore(images: &str, seconds: &str, here: Option<&Path>) -> (Vec<Item>, Vec<String>) {
+/// that is gone, one of the same name there or in the images' folder is taken,
+/// as after a change to a new release; an empty list starts with the release's
+/// images. Also the names of the files that were replaced.
+fn restore(images: &str, seconds: &str, here: Option<&Path>, folder: Option<&Path>) -> (Vec<Item>, Vec<String>) {
     let beside = |name: &str| here.map(|d| d.join(name)).filter(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned());
     let place = |p: &str| match Path::new(p).try_exists() {
-        Ok(false) => beside(&file_name(Path::new(p))).unwrap_or(p.into()),
+        Ok(false) => {
+            let name = file_name(Path::new(p));
+            let kept = folder.map(|d| d.join(&name)).filter(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned());
+            beside(&name).or(kept).unwrap_or(p.into())
+        }
         _ => p.into(),
     };
     let (mut items, mut moved) = (Vec::<Item>::new(), Vec::new());
@@ -410,11 +439,17 @@ struct Options {
     typed: Option<String>,
     screenshot: Option<PathBuf>,
     after: f32,
+    /// The images' folder, if it is to be used.
+    folder: Option<PathBuf>,
 }
 
 struct App {
     engine: Engine,
     items: Vec<Item>,
+    /// All images in it are in the list.
+    folder: Option<PathBuf>,
+    /// Files there that are no disks, as they were when looked at.
+    no_disks: BTreeMap<String, Option<Stamp>>,
     chosen: Option<usize>,
     /// The machine has the SD card in the board, not one of the images.
     card: bool,
@@ -471,7 +506,7 @@ impl App {
         } else {
             // with an image named, the list stays as it is
             let exe = std::env::current_exe().ok().filter(|_| o.image.is_none());
-            restore(&stored("images").unwrap_or_default(), &stored("seconds").unwrap_or_default(), exe.as_deref().and_then(Path::parent))
+            restore(&stored("images").unwrap_or_default(), &stored("seconds").unwrap_or_default(), exe.as_deref().and_then(Path::parent), o.folder.as_deref())
         };
         let last = stored("chosen").and_then(|p| items.iter().position(|i| i.path == p));
         let mut chosen = last.or((!items.is_empty()).then_some(0));
@@ -503,6 +538,8 @@ impl App {
         let mut app = App {
             engine: Engine::new(o.ice_port, move || ctx.request_repaint()),
             items,
+            folder: o.folder,
+            no_disks: BTreeMap::new(),
             chosen,
             card,
             running: Default::default(),
@@ -520,7 +557,7 @@ impl App {
             flash: o.flash.then(|| flashui::Dialog::new(flashui::Board::default())),
             board: flashui::Board::default(),
             nitros9: o.nitros9.then(nitros9::Dialog::default),
-            message: (!moved.is_empty()).then(|| (true, format!("{}: {}", "Not where it was, so the one beside this program is in the list now", moved.join(", ")))),
+            message: (!moved.is_empty()).then(|| (true, format!("{}: {}", "Not where it was, but found again", moved.join(", ")))),
             stale: BTreeSet::new(),
             replaced: false,
             looked: Instant::now(),
@@ -532,6 +569,12 @@ impl App {
             shot: o.screenshot.map(|p| (Instant::now() + Duration::from_secs_f32(o.after), p)),
             typed: o.typed.map(|s| (Instant::now() + Duration::from_secs_f32(o.after / 2.0), s)),
         };
+        let none = app.items.is_empty();
+        app.look_in_folder();
+        // the first start with images there
+        if none && app.can_boot() && app.over == Over::Settings && !o.settings {
+            app.over = Over::Nothing;
+        }
         app.fit();
         app.open_browser();
         if o.start {
@@ -599,6 +642,59 @@ impl App {
     fn label(&self, i: &Item) -> String {
         let name = i.name();
         if self.items.iter().any(|o| o.path != i.path && o.name() == name) { format!("{}/{name}", i.folder()) } else { name }
+    }
+
+    /// Is it in the images' folder?
+    fn in_folder(&self, path: &str) -> bool {
+        self.folder.is_some() && Path::new(path).parent() == self.folder.as_deref()
+    }
+
+    /// The list follows the images' folder.
+    fn look_in_folder(&mut self) {
+        let Some(d) = &self.folder else { return };
+        let d = d.clone();
+        let there = images_in(&d);
+        let mut new = Vec::new();
+        let busy = self.busy();
+        let gone = |a: &App, p: &String| a.in_folder(p) && !busy.contains(p) && !Path::new(p).exists();
+        while let Some(i) = self.items.iter().position(|i| gone(self, &i.path)) {
+            self.remove(i);
+        }
+        for p in there {
+            if self.items.iter().any(|i| i.path == p) {
+                continue;
+            }
+            // one that is still being copied may be a disk later
+            let now = stamp(&p);
+            if self.no_disks.get(&p) == Some(&now) {
+                continue;
+            }
+            let i = Item::new(p, true);
+            if i.bootable || i.data {
+                self.no_disks.remove(&i.path);
+                new.push(i.path.clone());
+                self.items.push(i);
+            } else {
+                self.no_disks.insert(i.path, now);
+            }
+        }
+        // the release's FUZIX, when it is new here, has its games
+        let [system, games] = BUNDLED.map(|n| d.join(n).to_string_lossy().into_owned());
+        if new.contains(&system) && self.items.iter().any(|i| i.path == games) {
+            self.items.iter_mut().filter(|i| i.path == system).for_each(|i| i.second = Some(games.clone()));
+        }
+        if !self.chosen.is_some_and(|i| self.items[i].bootable) {
+            self.chosen = self.items.iter().position(|i| i.bootable).or(self.chosen);
+        }
+    }
+
+    /// A dialog for a new disk, which starts in the images' folder.
+    fn save_dialog(&self) -> rfd::FileDialog {
+        let d = rfd::FileDialog::new().add_filter("NitrOS-9", &["dsk"]);
+        match &self.folder {
+            Some(f) if std::fs::create_dir_all(f).is_ok() => d.set_directory(f),
+            _ => d,
+        }
     }
 
     /// Look again at the files that others have changed.
@@ -708,7 +804,7 @@ impl App {
 
     /// An empty disk, as the second one of an image.
     fn new_disk(&mut self, i: usize) {
-        let Some(to) = rfd::FileDialog::new().add_filter("NitrOS-9", &["dsk"]).set_file_name("data.dsk").save_file() else { return };
+        let Some(to) = self.save_dialog().set_file_name("data.dsk").save_file() else { return };
         let (me, p) = (self.items[i].path.clone(), to.to_string_lossy().into_owned());
         self.make_disk(to);
         // the list may have lost an older disk of this name
@@ -742,7 +838,10 @@ impl App {
     /// The dialog that makes a NitrOS-9 disk; then that starts.
     fn nitros9(&mut self, ctx: &egui::Context, state: State) {
         let Some(mut d) = self.nitros9.take() else { return };
-        match d.show(ctx, &mut self.iss, state == State::Idle) {
+        let mut iss = self.iss;
+        let done = d.show(ctx, &mut iss, state == State::Idle, || self.save_dialog());
+        self.iss = iss;
+        match done {
             Some(nitros9::Done::Closed) => {}
             None => self.nitros9 = Some(d),
             Some(nitros9::Done::Made(to, data)) => match self.put_disk(to, &data) {
@@ -890,7 +989,8 @@ impl App {
             let used = busy.contains(&item.path);
             let on = !self.card && self.chosen == Some(i);
             let r = look::row(ui, &label, &item.describe(), on, item.bootable, |ui| {
-                if look::small(ui, "×", !used).on_hover_text("Take it off this list; the file stays").clicked() {
+                // what is in the folder is in the list
+                if !self.in_folder(&item.path) && look::small(ui, "×", !used).on_hover_text("Take it off this list; the file stays").clicked() {
                     remove = Some(i);
                 }
                 if item.data && !item.fuzix && look::small(ui, "Look inside…", true).on_hover_text("The files of NitrOS-9 in this image: take some out, or put some in").clicked() {
@@ -1051,14 +1151,23 @@ impl App {
         look::section(ui, "System", |ui| self.system(ui));
         let mut add = false;
         let mut make = false;
+        let mut open = false;
+        let folder = self.folder.is_some();
         let button = |ui: &mut egui::Ui| {
             add = ui.button("Add an image…").on_hover_text("NitrOS-9 or FUZIX, .img or .dsk; or drop the file on this window").clicked();
+            open = folder && ui.button("Images folder").on_hover_text("Opens it. All images in it are in this list").clicked();
             make = ui.button("Make a NitrOS-9 disk…").on_hover_text("Level 2 with BASIC09 and TurboKu, from the internet").clicked();
         };
         look::section_with(ui, "Boot from", button, |ui| {
             self.disks(ui, busy);
             self.image(ui);
         });
+        if let Some(d) = self.folder.as_ref().filter(|_| open) {
+            if let Err(e) = show_folder(d) {
+                let e = format!("{}: {e}", d.display());
+                self.say(Err(e));
+            }
+        }
         if make {
             self.nitros9 = Some(nitros9::Dialog::default());
             self.over = Over::Nothing;
@@ -1395,6 +1504,7 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         if self.looked.elapsed() > Duration::from_secs(1) {
+            self.look_in_folder();
             self.look_again();
         }
         ctx.request_repaint_after(Duration::from_millis(1100));
@@ -1469,7 +1579,7 @@ impl eframe::App for App {
 
 /// tn20k-gui [IMAGE] and, mainly for tests, the options below.
 fn options() -> Result<Options, String> {
-    let mut o = Options { image: None, disk2: None, start: false, discard: false, files: false, settings: false, clock: false, emulator: false, flash: false, nitros9: false, port: None, ice_port: 6820, boot: None, color: None, typed: None, screenshot: None, after: 10.0 };
+    let mut o = Options { image: None, disk2: None, start: false, discard: false, files: false, settings: false, clock: false, emulator: false, flash: false, nitros9: false, port: None, ice_port: 6820, boot: None, color: None, typed: None, screenshot: None, after: 10.0, folder: None };
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         let mut value = || args.next().ok_or(format!("{a} needs a value"));
@@ -1489,10 +1599,14 @@ fn options() -> Result<Options, String> {
             "--color" => o.color = Some(value().map(|c| c.to_lowercase()).ok().filter(|c| PHOSPHORS.iter().any(|p| p.key == c)).ok_or("--color: amber, green or white")?),
             "--type" => o.typed = Some(value()?),
             "--screenshot" => o.screenshot = Some(value()?.into()), // PPM, then ends
+            "--images" => o.folder = Some(value()?.into()),
             "--after" => o.after = value()?.parse().map_err(|_| "--after: seconds")?,
             _ if a.starts_with("--") => return Err(format!("unknown argument {a}")),
             _ => o.image = Some(a),
         }
+    }
+    if o.folder.is_none() && o.screenshot.is_none() {
+        o.folder = images_folder();
     }
     Ok(o)
 }
@@ -1554,7 +1668,7 @@ mod tests {
     }
 
     fn window(image: &Path, port: Option<String>, files: bool) -> Harness<'static, App> {
-        let o = Options { image: Some(image.to_str().unwrap().into()), disk2: None, start: !files, discard: false, files, settings: false, clock: false, emulator: false, flash: false, nitros9: false, port, ice_port: 0, boot: None, color: None, typed: None, screenshot: None, after: 0.0 };
+        let o = Options { image: Some(image.to_str().unwrap().into()), disk2: None, start: !files, discard: false, files, settings: false, clock: false, emulator: false, flash: false, nitros9: false, port, ice_port: 0, boot: None, color: None, typed: None, screenshot: None, after: 0.0, folder: None };
         Harness::builder().with_size([1100.0, 640.0]).build_eframe(|cc| App::new(cc, o))
     }
 
@@ -1567,6 +1681,64 @@ mod tests {
     fn names(p: &Path) -> Vec<String> {
         let v = Volume::open(p.to_str().unwrap()).unwrap();
         v.list(v.root()).unwrap().into_iter().map(|e| e.name).collect()
+    }
+
+    #[test]
+    fn the_list_follows_the_folder() {
+        let d = temp("folder");
+        let (old, dir) = (d.join("old"), d.join("images"));
+        for d in [&old, &dir] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let named = |h: &Harness<App>| h.state().items.iter().map(|i| i.name()).collect::<Vec<_>>();
+        let mut boots = blank(2880, "TEST");
+        boots[34 * 36 * 256..][..2].copy_from_slice(b"OS");
+        boots[0x17] = 1;
+        std::fs::write(dir.join("a.dsk"), &boots).unwrap();
+        std::fs::write(dir.join("half.img"), b"not yet").unwrap();
+        std::fs::write(dir.join("readme.txt"), b"no").unwrap();
+        let o = Options { image: None, disk2: None, start: false, discard: false, files: false, settings: false, clock: false, emulator: true, flash: false, nitros9: false, port: None, ice_port: 0, boot: None, color: None, typed: None, screenshot: None, after: 0.0, folder: Some(dir.clone()) };
+        let mut h = Harness::builder().with_size([1100.0, 640.0]).build_eframe(|cc| App::new(cc, o));
+        h.run_steps(2);
+        assert_eq!(named(&h), ["a.dsk"]);
+        assert_eq!((h.state().chosen, h.state().items[0].bootable), (Some(0), true), "{}", h.state().items[0].about);
+        assert!(h.state().over == Over::Nothing);
+        // one more, and the one that was half there
+        std::fs::write(dir.join("b.dsk"), &boots).unwrap();
+        std::fs::write(dir.join("half.img"), blank(4096, "DATA")).unwrap();
+        h.state_mut().look_in_folder();
+        assert_eq!(named(&h), ["a.dsk", "b.dsk", "half.img"]);
+        assert_eq!(h.state().chosen, Some(0));
+        h.state_mut().look_in_folder();
+        assert_eq!(h.state().items.len(), 3);
+        // FUZIX of the release, with its games
+        let mut fuzix = vec![0; 1024];
+        fuzix[512..514].copy_from_slice(&[0x31, 0xc6]);
+        for n in BUNDLED {
+            std::fs::write(dir.join(n), &fuzix).unwrap();
+        }
+        h.state_mut().look_in_folder();
+        let at = |n: &str| h.state().items.iter().find(|i| i.name() == n).unwrap().second.clone();
+        assert_eq!((at(BUNDLED[0]), at(BUNDLED[1])), (Some(dir.join(BUNDLED[1]).to_str().unwrap().into()), None));
+        for n in BUNDLED {
+            std::fs::remove_file(dir.join(n)).unwrap();
+        }
+        h.state_mut().look_in_folder();
+        // no way to take one off the list but to take it out of the folder
+        click(&mut h, "Settings");
+        assert!(h.query_by_label("×").is_none() && h.query_by_label("Images folder").is_some());
+        std::fs::remove_file(dir.join("a.dsk")).unwrap();
+        h.state_mut().look_in_folder();
+        h.run_steps(2);
+        assert_eq!(named(&h), ["b.dsk", "half.img"]);
+        assert_eq!(h.state().chosen, Some(0));
+        drop(h);
+        // one of the list that was moved there
+        let list = format!("0|{}", old.join("b.dsk").display());
+        let (items, moved) = restore(&list, "", Some(&old), Some(&dir));
+        assert_eq!((items[0].path.as_str(), items[0].keep), (dir.join("b.dsk").to_str().unwrap(), false));
+        assert_eq!(moved, ["b.dsk"]);
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     fn click(h: &mut Harness<App>, label: &str) {
@@ -1672,28 +1844,28 @@ mod tests {
         }
         let bundled = vec![(path(&new, 0), true, Some(path(&new, 1))), (path(&new, 1), true, None)];
         // the first start
-        assert_eq!(list(&restore("", "", Some(&new)).0), bundled);
-        assert!(restore("", "", Some(&d)).0.is_empty() && restore("", "", None).0.is_empty());
+        assert_eq!(list(&restore("", "", Some(&new), None).0), bundled);
+        assert!(restore("", "", Some(&d), None).0.is_empty() && restore("", "", None, None).0.is_empty());
 
         // a file that is there stays in the list, whatever is beside the program
         let images = format!("0|{}\n1|{}", path(&old, 0), path(&old, 1));
         let seconds = format!("{}|{}", path(&old, 0), path(&old, 1));
-        let (items, moved) = restore(&images, &seconds, Some(&new));
+        let (items, moved) = restore(&images, &seconds, Some(&new), None);
         assert_eq!(list(&items), [(path(&old, 0), false, Some(path(&old, 1))), (path(&old, 1), true, None)]);
         assert!(moved.is_empty());
 
         // only the games are gone; then both, with the new ones in the list too
         std::fs::remove_file(path(&old, 1)).unwrap();
-        let (items, moved) = restore(&images, &seconds, Some(&new));
+        let (items, moved) = restore(&images, &seconds, Some(&new), None);
         assert_eq!(list(&items), [(path(&old, 0), false, Some(path(&new, 1))), (path(&new, 1), true, None)]);
         assert_eq!(moved, [BUNDLED[1]]);
         std::fs::remove_file(path(&old, 0)).unwrap();
-        let (items, moved) = restore(&format!("{images}\n1|{}", path(&new, 0)), &seconds, Some(&new));
+        let (items, moved) = restore(&format!("{images}\n1|{}", path(&new, 0)), &seconds, Some(&new), None);
         assert_eq!(list(&items), [(path(&new, 0), false, Some(path(&new, 1))), (path(&new, 1), true, None)]);
         assert_eq!(moved, BUNDLED);
 
         // nothing to take instead: the list says so
-        let (items, moved) = restore(&images, &seconds, Some(&d));
+        let (items, moved) = restore(&images, &seconds, Some(&d), None);
         assert_eq!(list(&items), [(path(&old, 0), false, Some(path(&old, 1))), (path(&old, 1), true, None)]);
         assert!(moved.is_empty() && items[0].about.starts_with("the file is not there"), "{}", items[0].about);
         std::fs::remove_dir_all(d).unwrap();

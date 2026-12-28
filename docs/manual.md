@@ -6,8 +6,26 @@ For the release: the board, a USB cable and a PC. No SD card (it works with one,
 
 ## 1. Write the machine to the board (once)
 
-1. Connect the board by USB. Windows installs FTDI's driver by itself when it is online; if the board is not found, get it from <https://ftdichip.com/drivers/>.
-2. Start `tn20k-gui`, open the settings with the cog at the top right, then **Write the board's flash…**, choose a file for what is in the flash now, and write. Keep that file: written back the same way, it restores the maker's design.
+The bitstream, `rs6809fpga_6809.fs`, makes the FPGA a 6809 computer. It is written to the board's flash once; from then on the board starts as that machine whenever it has power. For the emulator alone this is not needed.
+
+**Before:**
+
+- The bitstream is in the Windows zip. For macOS and Linux it is a file of its own in the [release](https://github.com/jl1nie/rs6809-fpga/releases): put it beside `tn20k-gui`.
+- Windows needs nothing else: it installs FTDI's driver by itself when it is online. If the board is not found, get it from <https://ftdichip.com/drivers/>.
+- macOS and Linux need [openFPGALoader](https://github.com/trabucayre/openFPGALoader) (macOS: `brew install openfpgaloader`).
+
+**Writing:**
+
+![Writing the board's flash](gui-flash.png)
+
+1. Connect the board by USB. Close other programs that use it.
+2. In `tn20k-gui`: the cog, **Board**, and at the bottom **Write the board's flash…**.
+3. **Bitstream** must say `rs6809fpga_6809.fs`. If it says "none": **Choose…**.
+4. Leave **First save what is in the flash now** on, press **Choose place…** and say where to save. Keep this file: it is the way back to the maker's design.
+5. **Write to the board**. Do not unplug the board while it works; saving and writing take a minute or more.
+6. "Done. The board now starts this design at power-on." If the board does not answer after that, unplug it and plug it in again.
+
+**The way back:** the same, with the saved file (`.bin`) as the bitstream. This has not been tried on a board yet.
 
 With the command line:
 
@@ -15,8 +33,6 @@ With the command line:
 tn20k --save-flash before.bin
 tn20k --write-flash rs6809fpga_6809.fs
 ```
-
-On macOS and Linux this needs [openFPGALoader](https://github.com/trabucayre/openFPGALoader). From now on the board starts as the 6809 machine.
 
 ## 2. Start a system
 
@@ -72,8 +88,9 @@ A change counts from the next **Boot**; the clock and the colour change at once.
 
 **Boot from**
 
-- The list has your images, and with **Board** also **SD card**. Click a line to choose it. "boots" starts a system, "data only" can only be a second disk. **×** takes a line off the list; the file stays.
-- **Add an image…** puts image files (`.img`, `.dsk`) in the list. You can also drop them on the window.
+- The list has your images, and with **Board** also **SD card**. Click a line to choose it. "boots" starts a system, "data only" can only be a second disk. **×** takes an image from another place off the list; the file stays.
+- **Images folder** opens the place for your images: `TangNano20K` in your documents. All images that you put there are in the list by themselves, and leave it when you take them out. New disks are saved there, unless you say otherwise. A new version of the app finds them again.
+- **Add an image…** puts image files from other places (`.img`, `.dsk`) in the list. You can also drop them on the window.
 - **Save what the OS writes in the image**: clear it to try something without changing the image.
 - **Second disk**: one more disk for the system, `/usr/games` in FUZIX and `/d1` in NitrOS-9. **Another file…** takes a file that is not in the list; **New empty disk…** makes one of 4 MB for NitrOS-9.
 
@@ -91,7 +108,7 @@ NitrOS-9 is not in the release. This makes a disk of it on your computer: Level 
 
 1. The cog, **Make a NitrOS-9 disk…**. The dialog says where the files come from and what is known of their licences. BASIC09 is not free: do not give the disk to others.
 2. Choose **Board** or **Emulator** to run it on.
-3. **Download, make and boot…**, and say where to save it. It needs the internet (2.3 MB).
+3. **Download, make and boot…**, and say where to save it; the images folder is offered. It needs the internet (2.3 MB). Under the name of the old disk it replaces that one, with all files on it.
 4. NitrOS-9 starts by itself. Answer `Time ?`, for example `2026/12/29 10:00:00`. The disk is in the list from now on.
 
 ### Files in a NitrOS-9 image

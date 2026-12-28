@@ -15,11 +15,12 @@ path = "src/gui.rs"
 required-features = ["gui"]
 
 [features]
-gui = ["dep:cc", "dep:eframe", "dep:rfd", "dep:rs6809", "dep:sha2", "dep:vt100"]
+gui = ["dep:cc", "dep:dirs", "dep:eframe", "dep:rfd", "dep:rs6809", "dep:sha2", "dep:vt100"]
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 crossterm = "0.28"
+dirs = { version = "6", optional = true }
 eframe = { version = "0.38", optional = true, default-features = false, features = ["default_fonts", "glow", "persistence", "wayland", "x11"] }
 rfd = { version = "0.18", optional = true }
 # the emulator, for the window without a board
