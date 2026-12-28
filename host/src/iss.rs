@@ -9,7 +9,8 @@ use tn20k::image::{Image, SECTOR};
 
 /// About as fast as the board: programs that take it 16.2 s take 104.8 s at 1 MHz.
 pub const BOARD_MHZ: f32 = 6.5;
-pub const MOST_MHZ: f32 = 300.0;
+/// More than most computers reach: then it runs as fast as it can.
+pub const MOST_MHZ: f32 = 1000.0;
 /// The same as in the bitstream.
 const ROM: &[u8] = include_bytes!("../rom/6809M.bin");
 
@@ -217,7 +218,13 @@ impl Iss {
         // a computer that cannot keep up, or slept, does not catch up later
         let gone = self.last.elapsed().min(Duration::from_millis(20));
         self.last = Instant::now();
-        self.run(gone.as_micros() as u64 * self.hz / 1_000_000)
+        let end = self.cpu.cycles + gone.as_micros() as u64 * self.hz / 1_000_000;
+        let mut text = vec![];
+        // back to the keys soon, also if the clock is too fast for this computer
+        while self.cpu.cycles < end && self.last.elapsed() < Duration::from_millis(10) {
+            text.append(&mut self.run((end - self.cpu.cycles).min(self.hz / 1000))?);
+        }
+        Ok(text)
     }
 
     /// Whole instructions, until so many cycles are over.
@@ -315,7 +322,10 @@ pub(crate) mod tests {
             iss.last = Instant::now() - Duration::from_millis(5);
             let from = iss.cpu.cycles;
             iss.pump().unwrap();
-            assert!(iss.cpu.cycles - from >= hz / 200, "{mhz} MHz");
+            // the time gone by, or as much as goes into 10 ms
+            let (ran, took) = (iss.cpu.cycles - from, iss.last.elapsed());
+            assert!(ran >= hz / 200 || took >= Duration::from_millis(10), "{mhz} MHz");
+            assert!(took < Duration::from_millis(200), "{mhz} MHz: {took:?}");
         }
         std::fs::remove_file(p).unwrap();
     }
