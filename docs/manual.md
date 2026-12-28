@@ -2,7 +2,7 @@ English | [日本語](ja/manual.md)
 
 # Using the 6809 machine on a Tang Nano 20K
 
-For the release: the board, a USB cable and a PC. No SD card and no FPGA tools are needed. An HDMI display is optional; it shows the same console in amber.
+For the release: the board, a USB cable and a PC. No SD card (it works with one, too) and no FPGA tools are needed. Without a board, the emulator in the app runs the same systems. An HDMI display is optional; it shows the same console in amber.
 
 ## 1. Write the machine to the board (once)
 
@@ -20,38 +20,149 @@ On macOS and Linux this needs [openFPGALoader](https://github.com/trabucayre/ope
 
 ## 2. Start a system
 
-1. FUZIX of the release is in the list at the first start, with its games as the second disk, if the images are in the directory of `tn20k-gui`: go to 3. For NitrOS-9, open the settings with the cog and press **Make a NitrOS-9 disk…**: it downloads what is needed, makes a disk with BASIC09 and TurboKu, and starts it. For an image that you have, press **Add an image…** (or drop the file on the window).
-2. In the settings choose the image, or the SD card in the board, and the system; and a **Second disk**, if you have one.
-3. Close them and press **Boot**. The program resets the machine, types the word that starts the system (`NITROS9` or `FUZIX`, as the image has it). Answer the questions for the date and time, or let the program do it: **Fill in the date and time** in the settings. The command line version always does (`--no-clock`: it does not).
+A system needs a disk. There are three ways, and all of them use `tn20k-gui`:
 
-Without a board, choose **Emulator** at the top of the settings first: the same images run on the PC.
+| | Disk | Needs |
+|---|---|---|
+| Board, no SD card | an image file on the PC, over the USB cable | the board |
+| Board with an SD card | the card in the board's slot ([section 4](#4-with-an-sd-card)) | the board, a microSD card |
+| Emulator | an image file on the PC | only the PC |
+
+**FUZIX, the first time:**
+
+1. Start `tn20k-gui`. If the images of the release are in its directory, FUZIX is chosen already, with its games as the second disk. If not: the cog, **Add an image…**, and choose `fuzix6809-system.img`.
+2. Without a board: the cog, **Emulator**, **Close**.
+3. Press **Boot**. The program resets the machine and types `FUZIX` for you.
+4. Answer the questions for the date and the time, or press Enter at each. At `login:` type `root`.
+5. At the end type `reboot`, wait for `CamelForth`, and press **Stop** ([why](#5-fuzix)).
+
+**NitrOS-9, the first time:** the cog, **Make a NitrOS-9 disk…** ([below](#make-a-nitros-9-disk)).
+
+## 3. The app: `tn20k-gui`
 
 ![tn20k-gui with TurboKu on FUZIX](tn20k-gui.png)
 
-```sh
-tn20k --disk fuzix6809-system.img --disk2 fuzix6809-games.img
-tn20k --disk multicomp09-level2-tools.img --disk2 data.dsk
-```
+The window is the machine's terminal, a VT100. Click it and type. What Boot would start, or what runs, is written beside the buttons.
 
-| | In the window | Command line |
-|---|---|---|
-| Try something without changing the images | cog, clear "Save what the OS writes in the image" | `--discard` |
-| Reset | Reset | S2 on the board |
-| End | Stop, or close the window | Ctrl-] |
+### Above the terminal
+
+| | |
+|---|---|
+| **Boot** | Starts what the settings say, from a reset. Also while something runs, to change to another system |
+| **Reset** | Resets the machine, which then starts the same system again |
+| **Stop** | Ends the connection to the board, or the emulator. End FUZIX with `reboot` first |
+| **Go on** | After Stop, with an image on the board: continues where it stopped, without a reset |
+| **Connect only** | With the SD card: joins a machine that runs already, without a reset |
+| **not saved** | What the OS writes is lost at Stop, as the settings say so |
+| **6.5 MHz** | The emulator's real speed. Amber: this computer cannot keep up with the clock chosen |
+| the cog | The settings |
+
+### The settings
+
+![The settings](gui-settings.png)
+
+A change counts from the next **Boot**; the clock and the colour change at once. The settings are kept for the next start of the app.
+
+**System**
+
+- **Board** or **Emulator**: the real machine, or a 6809 on this computer.
+- **Clock** (emulator): 6.5 MHz is about the speed of the real board, and **Real board speed** goes back to it. Faster uses more of the computer's CPU and battery; 1000 MHz means as fast as it can.
+- **NitrOS-9** or **FUZIX**: which system starts. An image shows by itself what it has; one that no image has is grey.
+- **Fill in the date and time**: answers the questions at a boot with this computer's time. Off at first.
+
+**Boot from**
+
+- The list has your images, and with **Board** also **SD card**. Click a line to choose it. "boots" starts a system, "data only" can only be a second disk. **×** takes a line off the list; the file stays.
+- **Add an image…** puts image files (`.img`, `.dsk`) in the list. You can also drop them on the window.
+- **Save what the OS writes in the image**: clear it to try something without changing the image.
+- **Second disk**: one more disk for the system, `/usr/games` in FUZIX and `/d1` in NitrOS-9. **Another file…** takes a file that is not in the list; **New empty disk…** makes one of 4 MB for NitrOS-9.
+
+**Terminal colour**: amber, green, or the white of a VT100.
+
+**Board connection** (only with **Board**; stop the machine first)
+
+- **Port**: "find the board" is right for most. Choose one if you have several boards.
+- **Slow (115200)**: if the fast line gives errors.
+- **Write the board's flash…**: [section 1](#1-write-the-machine-to-the-board-once).
+
+### Make a NitrOS-9 disk
+
+NitrOS-9 is not in the release. This makes a disk of it on your computer: Level 2 with BASIC09, the ku compiler, its editor TurboKu, and two games.
+
+1. The cog, **Make a NitrOS-9 disk…**. The dialog says where the files come from and what is known of their licences. BASIC09 is not free: do not give the disk to others.
+2. Choose **Board** or **Emulator** to run it on.
+3. **Download, make and boot…**, and say where to save it. It needs the internet (2.3 MB).
+4. NitrOS-9 starts by itself. Answer `Time ?`, for example `2026/12/29 10:00:00`. The disk is in the list from now on.
+
+### Files in a NitrOS-9 image
+
+![The files in an image](gui-files.png)
+
+**Look inside…** at a NitrOS-9 image, in the settings, shows the files that are in it. This does not work for FUZIX disks. Press **Stop** first: the image in use is locked. Changes go straight into the image file, so keep a copy.
+
+- A click on a folder opens it; the names at the top go back.
+- **Put files into the image…** copies files of the computer into the folder shown. You can also drop them on the window.
+- Tick files, then **Save on this computer…** or **Delete…**.
+- **New folder…** makes one.
+- **Convert line ends of texts**: OS-9 ends lines in another way than PCs. Leave it on; programs are not changed.
+
+### Keys
 
 F1-F12, Home, End, Ins, PgUp, PgDn and Alt with a letter send the codes of xterm (F1 `ESC O P`, F9 `ESC [ 2 0 ~`, Alt-F `ESC f`), for programs that use them. F1-F12 with Shift, Alt or Ctrl do so too (Ctrl-F9 `ESC [ 2 0 ; 5 ~`).
 
-The program is the machine's disk: the system stops when it ends. Halt FUZIX first (below).
+### The command line: `tn20k`
 
-What each system comes with:
+The same for a terminal of your own, with the board only:
 
-| | FUZIX | NitrOS-9 |
-|---|---|---|
-| In the release | yes | no, as it carries no explicit licence; [how to get it](../README.md#disk-images) |
-| System disk | `fuzix6809-system.img` | an image of Level 1 or Level 2 |
-| Second disk | `/dev/hda2`, for example `fuzix6809-games.img` | `/d1`; needs a Level 2 image made with rs6809 after December 25, 2026 |
+```sh
+tn20k --disk fuzix6809-system.img --disk2 fuzix6809-games.img
+```
 
-## 3. FUZIX
+`--discard` leaves the images as they are. It fills in the date and time (`--no-clock`: it does not). S2 on the board resets, Ctrl-] ends. `tn20k --help` has the rest.
+
+## 4. With an SD card
+
+The board reads the card itself, so the disk does not go through the PC. The PC is still the keyboard and the terminal.
+
+**What you need:** a microSDHC or microSDXC card (4 GB or more) and a card reader. **Everything on the card is lost.** A copy of the file onto the card does not work: the image must be written over the whole card.
+
+### Write the card
+
+Use an `.img` file, such as `fuzix6809-system.img`. A `.dsk` file, also the one from **Make a NitrOS-9 disk…**, is laid out in another way and does not start from a card: use it from the PC.
+
+With a program, on Windows, macOS or Linux:
+
+- [Raspberry Pi Imager](https://www.raspberrypi.com/software/): as the operating system choose the custom image, then the file and the card. Do not let it apply settings of its own.
+- [balenaEtcher](https://etcher.balena.io/): choose the file, the card, and flash.
+
+Check twice that the card is chosen, and not another disk. When it is done, the PC may say that the card is not readable and offer to format it: do not.
+
+With the command line on macOS, where `disk4` is the card in `diskutil list`:
+
+```sh
+diskutil unmountDisk /dev/disk4
+sudo dd if=fuzix6809-system.img of=/dev/rdisk4 bs=1m
+```
+
+**The games too.** On a card the second disk has a fixed place. Put both in one image, and write that one (macOS, Linux or WSL):
+
+```sh
+cp fuzix6809-system.img card.img
+dd if=fuzix6809-games.img of=card.img bs=512 seek=266240 conv=notrunc
+```
+
+### Start from the card
+
+1. Put the card in the board's slot and connect the board by USB.
+2. In `tn20k-gui`: the cog, **Board**, and in **Boot from** the line **SD card**.
+3. Choose the system that is on the card: **NitrOS-9**, **FUZIX**, or **CamelForth only**, which types nothing. The app cannot see what is on the card.
+4. **Close**, then **Boot**.
+
+What the system writes goes to the card. **Save what the OS writes…**, **Second disk** and **Look inside…** are for images and not for the card.
+
+With the card the machine runs on when you press **Stop** or close the app; **Connect only** joins it again. Before you pull out the card or the USB cable, end FUZIX with `reboot` and wait for `CamelForth`.
+
+## 5. FUZIX
 
 FUZIX is a small Unix. Log in as `root`; there is no password.
 
@@ -84,7 +195,7 @@ F9 compiles, F4 runs, F1 shows the keys, Alt-X ends. Without the editor: `ku hel
 # reboot
 ```
 
-When `CamelForth` appears again, everything is on both disks. The program starts FUZIX once more then; press Stop when it asks for the login, or before.
+When `CamelForth` appears again, everything is on both disks. The program then starts FUZIX once more; press Stop when it asks for the login, or before.
 
 **If it was stopped without that**, the next start checks the disk and asks. Answer both questions with `y` and Enter:
 
@@ -102,7 +213,7 @@ The images of v0.1.1 and before do not mount the second disk by themselves: ther
 
 This is FUZIX's Multicomp09 port with four changes: the switch of the memory map is safe from interrupts, `reboot` works, the terminal is set to this console, and the second disk is mounted at the start. The change and the build are in [fuzix6809/](../fuzix6809). Some games of FUZIX are left out, as they are not free software or have no licence of their own.
 
-## 4. NitrOS-9
+## 6. NitrOS-9
 
 ```text
 OS9:dir /dd/cmds
@@ -111,28 +222,27 @@ OS9:basic09
 
 Ctrl-E stops a program. `edit` is a line editor; the [README](../README.md#nitros-9-without-an-sd-card-6809) has a short session and a BASIC09 demo.
 
-**A disk for your files.** The system disk has only 720 KB. **New…** makes an empty disk of 4 MB (`tn20k --new-disk data.dsk`); choose it as the second disk:
+**ku and TurboKu** are on the disk that the app makes, with the same language as on FUZIX:
+
+```text
+OS9:chd /dd/examples
+OS9:tku hello.ku
+```
+
+F9 compiles, F4 runs, Alt-X ends. Without the editor: `ku hello.ku`, then `/dd/examples/hello`. A program outside `/dd/cmds` needs its whole path.
+
+**A disk for your files.** The system disk has about 500 KB free. For more, choose **New empty disk…** as the **Second disk** in the settings (`tn20k --new-disk data.dsk`), 4 MB. It is `/d1`:
 
 ```text
 OS9:makdir /d1/WORK
-OS9:copy /dd/SOURCES/mandel.c /d1/WORK/mandel.c
+OS9:copy /dd/examples/hello.ku /d1/WORK/hello.ku
 OS9:dir /d1/WORK
 OS9:free /d1
 ```
 
-`/d1` is not there on Level 1 images and on Level 2 images made earlier (`ERROR #221`): make a new Level 2 image in rs6809 with `python3 scripts/build-level2-disk.py --tools`. It replaces the old image, so copy your files out first. With your files on `/d1`, a new system image does not touch them.
+With your files on `/d1`, a new system disk does not touch them. Level 1 images and Level 2 images made before December 25, 2026 have no `/d1` (`ERROR #221`).
 
-**ku and TurboKu on NitrOS-9.** They run on Level 2, too, with the same programs as on FUZIX. NitrOS-9 is not in the release, so you make that disk yourself, with rs6809 and [turboku](https://github.com/jl1nie/turboku): its [OS9.md](https://github.com/jl1nie/turboku/blob/main/OS9.md) tells how. One SD card can have it and FUZIX; `NITROS9` or `FUZIX` at the first prompt chooses.
-
-```text
-OS9:chd /d1/examples
-OS9:tku hello.ku
-OS9:kur hello
-```
-
-**Files** shows what is in a NitrOS-9 image and copies files to and from the PC, for the second disk too. Stop the machine first. It cannot look into FUZIX disks.
-
-## 5. When something is wrong
+## 7. When something is wrong
 
 | | |
 |---|---|
@@ -140,4 +250,5 @@ OS9:kur hello
 | The board is not found | FTDI's driver; another USB cable (some only carry power); `tn20k --list` |
 | `FUZIX` or `NITROS9` is typed, but nothing starts | The image is not for this machine; its line in the list must say "boots" |
 | The screen stops while the PC program is closed | The machine waits for its disk. Start again |
+| The SD card does not start | It is written with an `.img`, over the whole card, and not copied as a file? Is the system chosen that is on it? Try another card |
 | The ICE | `rs6809 --fpga tcp:127.0.0.1:6820 --ice` while the program runs |

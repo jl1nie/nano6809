@@ -80,8 +80,8 @@ sh "$TURBOKU/demo/race/c/build.sh" "$FUZIX_SRC" "$RACE"
 cp "$TURBOKU/LICENSE" $Z/TURBOKU-LICENSE.txt
 for f in LICENCE CREDITS; do tar xzOf "$FUZIX_OUT/fuzix6809-source.tar.gz" fuzix6809-source/$f > $Z/FUZIX-$f.txt; done
 # the manuals' links to each other, and those into the project
-sed "s|(ja/manual.md)|(manual-ja.md)|; s|(\.\./README.md|($G/blob/$V/README.md|g; s|(\.\./fuzix6809)|($G/tree/$V/fuzix6809)|; s|(\(\.\./\)*tn20k-gui.png)|($G/raw/$V/docs/tn20k-gui.png)|" docs/manual.md > $Z/manual.md
-sed "s|(\.\./manual.md)|(manual.md)|; s|(README.md|($G/blob/$V/docs/ja/README.md|g; s|(\.\./\.\./fuzix6809)|($G/tree/$V/fuzix6809)|; s|(\(\.\./\)*tn20k-gui.png)|($G/raw/$V/docs/tn20k-gui.png)|" docs/ja/manual.md > $Z/manual-ja.md
+sed "s|(ja/manual.md)|(manual-ja.md)|; s|(\.\./README.md|($G/blob/$V/README.md|g; s|(\.\./fuzix6809)|($G/tree/$V/fuzix6809)|; s|(\(\.\./\)*\([a-z0-9-]*\.png\))|($G/raw/$V/docs/\2)|" docs/manual.md > $Z/manual.md
+sed "s|(\.\./manual.md)|(manual.md)|; s|(README.md|($G/blob/$V/docs/ja/README.md|g; s|(\.\./\.\./fuzix6809)|($G/tree/$V/fuzix6809)|; s|(\(\.\./\)*\([a-z0-9-]*\.png\))|($G/raw/$V/docs/\2)|" docs/ja/manual.md > $Z/manual-ja.md
 cp $Z/*.img $Z/manual*.md $D/
 cp $Z/FUZIX-*.txt $Z/TURBOKU-LICENSE.txt $D/LICENSES/
 cp "$FUZIX_OUT/fuzix6809-source.tar.gz" $DIST/

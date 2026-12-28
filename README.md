@@ -121,6 +121,8 @@ python3 tools/mksd68k.py sd68k.img \
 sudo dd if=sd68k.img of=/dev/sdX bs=1M conv=sparse,fsync
 ```
 
+For FUZIX, for the programs that write a card, and for starting from it with `tn20k-gui`, see [the manual](docs/manual.md#4-with-an-sd-card).
+
 Disk writes go to the card. Keep a copy of the images to write back.
 
 ## Using it

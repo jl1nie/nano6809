@@ -107,6 +107,8 @@ python3 tools/mksd68k.py sd68k.img \
 sudo dd if=sd68k.img of=/dev/sdX bs=1M conv=sparse,fsync
 ```
 
+FUZIX のカード、書き込みに使うソフト、`tn20k-gui` でカードから起動する手順は[説明書](manual.md#4-sd-カードで使う)にある。
+
 書き込みはカードに残る。書き戻せるようにイメージを残しておく。
 
 ## 使い方
