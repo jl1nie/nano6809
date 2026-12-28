@@ -139,7 +139,7 @@ E:q
 
 `tn20k` と同じことをウィンドウで行う（Windows、macOS、Linux。`make gui`、または `host/` で `cargo build --release --features gui`）：
 
-![tn20k-gui](../tn20k-gui.png)
+![NitrOS-9 で TurboKu を動かしている tn20k-gui](../tn20k-gui.png)
 
 端末そのもので、VT100 の罫線（`ESC ( 0`）も出る。フォントは HDMI と同じ。表示は英語。
 

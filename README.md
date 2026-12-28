@@ -153,7 +153,7 @@ E:q
 
 The same as `tn20k` with a window (Windows, macOS and Linux; `make gui`, or `cargo build --release --features gui` in `host/`):
 
-![tn20k-gui](docs/tn20k-gui.png)
+![tn20k-gui with TurboKu on NitrOS-9](docs/tn20k-gui.png)
 
 It is a terminal, a VT100 with its line drawing set (`ESC ( 0`), in the font of the HDMI output.
 

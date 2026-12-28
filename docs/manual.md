@@ -63,7 +63,7 @@ A system needs a disk. There are three ways, and all of them use `tn20k-gui`:
 
 ## 3. The app: `tn20k-gui`
 
-![tn20k-gui with TurboKu on FUZIX](tn20k-gui.png)
+![tn20k-gui with TurboKu on NitrOS-9, on the emulator](tn20k-gui.png)
 
 The window is the machine's terminal, a VT100. Click it and type. What Boot would start, or what runs, is written beside the buttons.
 
