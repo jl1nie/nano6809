@@ -2,6 +2,30 @@
 
 # rs6809-fpga
 
+**手のひらサイズの FPGA ボードが、自分だけの 6809 コンピュータになる。** Sipeed Tang Nano 20K の FPGA に作った 6809 で、NitrOS-9 と、小さな Unix の FUZIX が動く。PC とは USB ケーブル 1 本でつながる。
+
+![NitrOS-9 で TurboKu を動かしている tn20k-gui](../tn20k-gui.png)
+
+## できること
+
+- **8 ビット時代の OS を 2 つ使える。** 1MB のメモリと BASIC09 を備えた NitrOS-9 Level 2 と、シェルや `vi`、ゲームの入った FUZIX。速さは 6.5MHz の 6809 とほぼ同じ。
+- **本物の画面に映る。** 80 桁 25 行のアンバーの文字を、ボードが自分で HDMI に出す。端末も FPGA の回路で作ってある。
+- **その機械の上でプログラムを書ける。** [TurboKu](https://github.com/jl1nie/turboku) は、当時の統合環境を思わせるエディタ兼コンパイラ。F9 でコンパイル、F4 で実行。言語 ku のコンパイラは ku 自身で書かれていて、6809 の上で動く。
+- **SD カードなしで始められる。** PC にあるイメージが、USB ケーブル経由でディスクになる。SD カードも使える。
+- **アプリ 1 つで済む。** `tn20k-gui`（Windows、macOS、Linux）が、ボードへの書き込み、OS の起動、端末、NitrOS-9 のディスクとのファイルのやり取りを受け持つ。NitrOS-9 のディスクも作れる。
+- **ボードがなくても試せる。** アプリのエミュレータで同じイメージが動く。速さは、ボードと同じにも、PC の限界までにもできる。
+- **CPU の中を見られる。** [rs6809](https://github.com/jl1nie/rs6809) の ICE で FPGA の中の CPU を止め、1 命令ずつ進め、ブレークポイントを置ける（シミュレーションで確認済み。実機では未確認）。68000 の機械もある（こちらもシミュレーションのみ）。
+
+## 試してみる
+
+1. [最新のリリース](https://github.com/jl1nie/rs6809-fpga/releases/latest)をダウンロードし、`tn20k-gui` を起動する。Windows は zip 1 つに全部入っている。macOS と Linux では `fuzix6809.zip` と `rs6809fpga_6809.fs` もダウンロードし、中のイメージとビットストリームをプログラムと同じフォルダに置く。
+2. Tang Nano 20K があれば、歯車の **Write the board's flash…** で最初に 1 回だけ書き込む。なければ、歯車で **Emulator** を選ぶ。
+3. **Boot** を押すと FUZIX が起動する。`root` でログインする。
+
+Gowin の開発ツールは要らない（macOS と Linux では、2 の書き込みに openFPGALoader を使う）。手順はすべて、図の入った**[説明書](manual.md)**にある。
+
+## 機械の仕様
+
 [rs6809](https://github.com/jl1nie/rs6809) の機械を Sipeed Tang Nano 20K（Gowin GW2AR-18）で動かし、rs6809 の ICE から FPGA 上の実 CPU をデバッグする。
 
 | 機械 | CPU | メモリ | 装置 | ソフト |
@@ -138,8 +162,6 @@ E:q
 ### ウィンドウ版：`tn20k-gui`
 
 `tn20k` と同じことをウィンドウで行う（Windows、macOS、Linux。`make gui`、または `host/` で `cargo build --release --features gui`）：
-
-![NitrOS-9 で TurboKu を動かしている tn20k-gui](../tn20k-gui.png)
 
 端末そのもので、VT100 の罫線（`ESC ( 0`）も出る。フォントは HDMI と同じ。表示は英語。
 

@@ -2,6 +2,30 @@ English | [日本語](docs/ja/README.md)
 
 # rs6809-fpga
 
+**A 6809 computer of your own, on a small FPGA board.** NitrOS-9 and FUZIX, a Unix, run on a real 6809 in the FPGA of a Sipeed Tang Nano 20K. One USB cable to the PC is enough.
+
+![tn20k-gui with TurboKu on NitrOS-9](docs/tn20k-gui.png)
+
+## What you can do with it
+
+- **Use two systems of the 8-bit age.** NitrOS-9 Level 2, with 1 MB and BASIC09, and FUZIX, with its shell, `vi` and games. The machine is about as fast as a 6809 at 6.5 MHz.
+- **See it on a real screen.** The board draws its own amber text on HDMI, 80 by 25, with a terminal made in hardware.
+- **Write programs on the machine itself.** [TurboKu](https://github.com/jl1nie/turboku) is an editor and compiler in the style of the time: F9 compiles, F4 runs. Its language, ku, is compiled by a compiler written in ku, on the 6809.
+- **Start without an SD card.** An image on the PC is the disk, over the USB cable. An SD card works too.
+- **Do it all in one app.** `tn20k-gui`, for Windows, macOS and Linux, writes the board, boots the systems, is their terminal, and copies files to and from NitrOS-9 disks. It makes a NitrOS-9 disk for you, too.
+- **Try it without the board.** The app has an emulator that runs the same images, at the board's speed or as fast as your PC can.
+- **Look into the CPU.** The ICE of [rs6809](https://github.com/jl1nie/rs6809) drives the CPU in the FPGA: stop, step, breakpoints (verified in simulation, not yet on the board). A 68000 machine is here as well, also only simulated so far.
+
+## Try it
+
+1. Get the [latest release](https://github.com/jl1nie/rs6809-fpga/releases/latest) and start `tn20k-gui`. On Windows everything is in one zip. For macOS and Linux also take `fuzix6809.zip` and `rs6809fpga_6809.fs`, and put the images and the bitstream beside the program.
+2. With a Tang Nano 20K: the cog, **Write the board's flash…**, once. Without one: the cog, **Emulator**.
+3. Press **Boot**. FUZIX starts; log in as `root`.
+
+Gowin's FPGA tools are not needed; macOS and Linux use openFPGALoader for step 2. **[The manual](docs/manual.md)** goes through every step, with pictures.
+
+## The machines
+
 The machines of [rs6809](https://github.com/jl1nie/rs6809) on a Sipeed Tang Nano 20K (Gowin GW2AR-18), with rs6809's ICE driving the real CPU on the FPGA.
 
 | Machine | CPU | Memory | Devices | Software |
@@ -152,8 +176,6 @@ E:q
 ### The window: `tn20k-gui`
 
 The same as `tn20k` with a window (Windows, macOS and Linux; `make gui`, or `cargo build --release --features gui` in `host/`):
-
-![tn20k-gui with TurboKu on NitrOS-9](docs/tn20k-gui.png)
 
 It is a terminal, a VT100 with its line drawing set (`ESC ( 0`), in the font of the HDMI output.
 
