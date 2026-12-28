@@ -7,7 +7,7 @@ name: release
 
 on:
   pull_request:
-    paths: ["fuzix6809/**", "host/nitros9/turboku.commit", "tools/make-release.sh", "tools/release-*", ".github/workflows/release.yml"]
+    paths: ["fuzix6809/**", "host/nitros9/turboku.commit", "tools/make-release.sh", "tools/release-*", "docs/manual.md", "docs/ja/manual.md", ".github/workflows/release.yml"]
   workflow_dispatch:
     inputs:
       tag:
@@ -30,6 +30,28 @@ jobs:
           H=$(cygpath -w "$HOME")
           export CARGO_ENCODED_RUSTFLAGS=$(printf '%s\x1f%s\x1f%s' "-Ctarget-feature=+crt-static" "--remap-path-prefix=$H=home" "--remap-path-prefix=$(cygpath -w "$PWD/host")=host")
           cd host && cargo build --release --locked --features gui --bins --target x86_64-pc-windows-msvc
+      - name: The manuals' commands for PowerShell
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $blocks = foreach ($m in "docs/manual.md", "docs/ja/manual.md") {
+            $t = [IO.File]::ReadAllText("$PWD/$m") -replace "`r", ""
+            ([regex]::Matches($t, '(?s)```powershell\n(.*?)```') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -match "card.img" })
+          }
+          if ($blocks.Count -ne 2 -or $blocks[0] -ne $blocks[1]) { throw "the manuals differ" }
+          $exe = "$PWD/host/target/x86_64-pc-windows-msvc/release"
+          Set-Location (New-Item -ItemType Directory "$env:RUNNER_TEMP/a card")
+          Copy-Item "$exe/tn20k.exe" .
+          $system = New-Object byte[] 136323072; $games = New-Object byte[] 4194304
+          $r = New-Object Random 1; $r.NextBytes($system); $r.NextBytes($games)
+          [IO.File]::WriteAllBytes("$PWD/fuzix6809-system.img", $system)
+          [IO.File]::WriteAllBytes("$PWD/fuzix6809-games.img", $games)
+          Invoke-Expression $blocks[0]
+          # what dd makes of them
+          $s = [IO.File]::Create("$PWD/want.img"); $s.Write($system, 0, 266240 * 512); $s.Write($games, 0, $games.Length); $s.Close()
+          if ((Get-FileHash card.img).Hash -ne (Get-FileHash want.img).Hash) { throw "card.img is wrong" }
+          .\tn20k.exe --list
+          if ($LASTEXITCODE -ne 0) { throw "--list" }
       - uses: actions/upload-artifact@v4
         with:
           name: windows-programs

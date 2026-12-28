@@ -11,7 +11,7 @@ The bitstream, `rs6809fpga_6809.fs`, makes the FPGA a 6809 computer. It is writt
 **Before:**
 
 - The bitstream is in the Windows zip. For macOS and Linux it is a file of its own in the [release](https://github.com/jl1nie/rs6809-fpga/releases): put it beside `tn20k-gui`.
-- Windows needs nothing else: it installs FTDI's driver by itself when it is online. If the board is not found, get it from <https://ftdichip.com/drivers/>.
+- Windows: right-click the zip, **Extract All…**, and start `tn20k-gui.exe` in the new folder, not inside the zip. The programs are not signed, so Windows may show "Windows protected your PC": **More info**, then **Run anyway**. Nothing else is needed: Windows installs FTDI's driver by itself when it is online. If the board is not found, get it from <https://ftdichip.com/drivers/>.
 - macOS and Linux need [openFPGALoader](https://github.com/trabucayre/openFPGALoader) (macOS: `brew install openfpgaloader`).
 
 **Writing:**
@@ -27,7 +27,14 @@ The bitstream, `rs6809fpga_6809.fs`, makes the FPGA a 6809 computer. It is writt
 
 **The way back:** the same, with the saved file (`.bin`) as the bitstream. This has not been tried on a board yet.
 
-With the command line:
+With the command line, on Windows: open the folder of the programs in Explorer, type `powershell` in its address bar and press Enter. Then:
+
+```powershell
+.\tn20k.exe --save-flash before.bin
+.\tn20k.exe --write-flash rs6809fpga_6809.fs
+```
+
+On macOS and Linux:
 
 ```sh
 tn20k --save-flash before.bin
@@ -135,6 +142,14 @@ The same for a terminal of your own, with the board only:
 tn20k --disk fuzix6809-system.img --disk2 fuzix6809-games.img
 ```
 
+On Windows, in PowerShell in the folder of the programs. `--list` shows the ports; the board is found by itself, and `--port` is for when it is not:
+
+```powershell
+.\tn20k.exe --list
+.\tn20k.exe --disk fuzix6809-system.img --disk2 fuzix6809-games.img
+.\tn20k.exe --port COM5 --disk fuzix6809-system.img
+```
+
 `--discard` leaves the images as they are. It fills in the date and time (`--no-clock`: it does not). S2 on the board resets, Ctrl-] ends. `tn20k --help` has the rest.
 
 ## 4. With an SD card
@@ -152,6 +167,14 @@ With a program, on Windows, macOS or Linux:
 - [Raspberry Pi Imager](https://www.raspberrypi.com/software/): as the operating system choose the custom image, then the file and the card. Do not let it apply settings of its own.
 - [balenaEtcher](https://etcher.balena.io/): choose the file, the card, and flash.
 
+On Windows, step by step:
+
+1. Put the card in the reader. If Windows offers to format it, press **Cancel**.
+2. Start Raspberry Pi Imager and choose the custom image: `fuzix6809-system.img` in the folder where you unpacked the zip.
+3. Choose the card. Its size tells which one it is; take out other USB disks first, to be safe.
+4. Write. Windows asks whether the program may make changes: **Yes**.
+5. Windows may say "You need to format the disk" afterwards: **Cancel**. It cannot read this card, but the board can.
+
 Check twice that the card is chosen, and not another disk. When it is done, the PC may say that the card is not readable and offer to format it: do not.
 
 With the command line on macOS, where `disk4` is the card in `diskutil list`:
@@ -161,7 +184,18 @@ diskutil unmountDisk /dev/disk4
 sudo dd if=fuzix6809-system.img of=/dev/rdisk4 bs=1m
 ```
 
-**The games too.** On a card the second disk has a fixed place. Put both in one image, and write that one (macOS, Linux or WSL):
+**The games too.** On a card the second disk has a fixed place. Put both in one image, and write that one. On Windows, in PowerShell in the folder of the two images:
+
+```powershell
+Copy-Item fuzix6809-system.img card.img
+$games = [IO.File]::ReadAllBytes("$PWD\fuzix6809-games.img")
+$card = [IO.File]::OpenWrite("$PWD\card.img")
+$card.Position = 266240 * 512
+$card.Write($games, 0, $games.Length)
+$card.Close()
+```
+
+On macOS and Linux:
 
 ```sh
 cp fuzix6809-system.img card.img
@@ -264,7 +298,7 @@ With your files on `/d1`, a new system disk does not touch them. Level 1 images 
 | | |
 |---|---|
 | "the board does not answer" | Try again once. If it stays, unplug the board's USB cable and plug it in again: its USB chip can stop. After that: is the bitstream written, and is another program using the port? |
-| The board is not found | FTDI's driver; another USB cable (some only carry power); `tn20k --list` |
+| The board is not found | FTDI's driver; another USB cable (some only carry power); `tn20k --list`. On Windows the Device Manager must show a "USB Serial Port (COM…)" under Ports |
 | `FUZIX` or `NITROS9` is typed, but nothing starts | The image is not for this machine; its line in the list must say "boots" |
 | The screen stops while the PC program is closed | The machine waits for its disk. Start again |
 | The SD card does not start | It is written with an `.img`, over the whole card, and not copied as a file? Is the system chosen that is on it? Try another card |

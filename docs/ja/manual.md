@@ -11,7 +11,7 @@
 **用意するもの：**
 
 - ビットストリーム。Windows の zip には入っています。macOS と Linux では、[リリース](https://github.com/jl1nie/rs6809-fpga/releases)から別にダウンロードし、`tn20k-gui` と同じフォルダに置きます。
-- Windows では、ほかに何も要りません。ネットにつながっていれば FTDI のドライバが自動で入ります。ボードが見つからないときは <https://ftdichip.com/drivers/> から入れてください。
+- Windows では、zip を右クリックして **すべて展開** を選び、できたフォルダの `tn20k-gui.exe` を起動します（zip の中から直接起動しないでください）。署名がないので「Windows によって PC が保護されました」と出ることがあります。そのときは **詳細情報** → **実行** を押します。ほかに必要なものはありません。ネットにつながっていれば FTDI のドライバが自動で入ります。ボードが見つからないときは <https://ftdichip.com/drivers/> から入れてください。
 - macOS と Linux では [openFPGALoader](https://github.com/trabucayre/openFPGALoader) が必要です（macOS は `brew install openfpgaloader`）。
 
 **書き込む：**
@@ -27,7 +27,14 @@
 
 **元に戻す：** 同じ手順で、保存したファイル（`.bin`）をビットストリームに選んで書き込みます。元に戻すところは、実機ではまだ試していません。
 
-コマンドラインでは次のとおりです。
+コマンドラインを使う場合、Windows では、プログラムのフォルダをエクスプローラーで開き、アドレスバーに `powershell` と入力して Enter を押します。開いた画面で次を実行します。
+
+```powershell
+.\tn20k.exe --save-flash before.bin
+.\tn20k.exe --write-flash rs6809fpga_6809.fs
+```
+
+macOS と Linux では次のとおりです。
 
 ```sh
 tn20k --save-flash before.bin
@@ -135,6 +142,14 @@ F1〜F12、Home、End、Ins、PgUp、PgDn と、Alt+文字は、xterm と同じ�
 tn20k --disk fuzix6809-system.img --disk2 fuzix6809-games.img
 ```
 
+Windows では、プログラムのフォルダで開いた PowerShell で実行します。`--list` はポートの一覧です。ボードは自動で見つかるので、`--port` は見つからないときだけ使います。
+
+```powershell
+.\tn20k.exe --list
+.\tn20k.exe --disk fuzix6809-system.img --disk2 fuzix6809-games.img
+.\tn20k.exe --port COM5 --disk fuzix6809-system.img
+```
+
 `--discard` を付けると、イメージを変えません。日付と時刻は自動で答えます（`--no-clock` で止められます）。リセットはボードの S2、終了は Ctrl-] です。ほかは `tn20k --help` で見られます。
 
 ## 4. SD カードで使う
@@ -152,6 +167,14 @@ tn20k --disk fuzix6809-system.img --disk2 fuzix6809-games.img
 - [Raspberry Pi Imager](https://www.raspberrypi.com/software/)：OS の選択でカスタムイメージを選び、ファイルとカードを指定します。独自の設定は適用しないでください。
 - [balenaEtcher](https://etcher.balena.io/)：ファイルとカードを選んで書き込みます。
 
+Windows での手順：
+
+1. カードをリーダーに挿します。フォーマットするかを聞かれたら **キャンセル** を押します。
+2. Raspberry Pi Imager を起動し、カスタムイメージとして、zip を展開したフォルダの `fuzix6809-system.img` を選びます。
+3. 書き込む先にカードを選びます。容量で見分けられます。念のため、ほかの USB ディスクは先に外しておきます。
+4. 書き込みます。「変更を加えることを許可しますか」と聞かれたら **はい** を押します。
+5. 終わったあとに「フォーマットする必要があります」と出ても、**キャンセル** を押します。Windows では読めませんが、ボードでは読めます。
+
 書き込む先がカードで、ほかのディスクではないことを、必ず確かめてください。書き終わると、PC が「読み取れない」と表示し、フォーマットを勧めることがあります。**フォーマットはしないでください。**
 
 macOS のコマンドラインを使う方法。`disk4` は、`diskutil list` で確かめたカードの名前に変えます。
@@ -161,7 +184,18 @@ diskutil unmountDisk /dev/disk4
 sudo dd if=fuzix6809-system.img of=/dev/rdisk4 bs=1m
 ```
 
-**ゲームも入れる：** カードでは、2 台目のディスクの場所が決まっています。先に 1 つのイメージにまとめて、それを書き込みます（macOS、Linux、WSL）。
+**ゲームも入れる：** カードでは、2 台目のディスクの場所が決まっています。先に 1 つのイメージにまとめて、それを書き込みます。Windows では、2 つのイメージがあるフォルダで PowerShell を開いて実行します。
+
+```powershell
+Copy-Item fuzix6809-system.img card.img
+$games = [IO.File]::ReadAllBytes("$PWD\fuzix6809-games.img")
+$card = [IO.File]::OpenWrite("$PWD\card.img")
+$card.Position = 266240 * 512
+$card.Write($games, 0, $games.Length)
+$card.Close()
+```
+
+macOS と Linux では次のとおりです。
 
 ```sh
 cp fuzix6809-system.img card.img
@@ -264,7 +298,7 @@ OS9:free /d1
 | 症状 | 確認すること |
 |---|---|
 | "the board does not answer" と出る | もう一度試します。直らなければ、ボードの USB ケーブルを抜いて挿し直します（ボードの USB チップが止まることがあります）。それでもだめなら、書き込みが済んでいるか、ほかのプログラムがポートを使っていないかを確認します |
-| ボードが見つからない | FTDI のドライバ、USB ケーブル（充電専用のものがあります）、`tn20k --list` の表示 |
+| ボードが見つからない | FTDI のドライバ、USB ケーブル（充電専用のものがあります）、`tn20k --list` の表示。Windows では、デバイスマネージャーの「ポート」に "USB Serial Port (COM…)" が出ているか |
 | `FUZIX` や `NITROS9` が入力されても起動しない | このマシン用のイメージではありません。一覧に "boots" と出るものを使います |
 | PC のプログラムを閉じたら画面が止まった | ディスクを待っています。起動し直してください |
 | SD カードから起動しない | `.img` を、ファイルのコピーではなく、カード全体に書き込んだか。カードに入っている OS を選んだか。別のカードでも試す |
