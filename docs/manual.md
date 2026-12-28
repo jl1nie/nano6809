@@ -2,7 +2,7 @@ English | [日本語](ja/manual.md)
 
 # Using the 6809 machine on a Tang Nano 20K
 
-For the release: the board, a USB cable and a PC. No SD card (it works with one, too) and no FPGA tools are needed. Without a board, the emulator in the app runs the same systems. An HDMI display is optional; it shows the same console in amber.
+For the release: the board, a USB cable and a PC. No SD card (it works with one, too) and no FPGA tools are needed. Without a board, the emulator in the app runs the same systems. An HDMI display is optional: the board shows its console there by itself ([more](#on-an-hdmi-display)).
 
 ## 1. Write the machine to the board (once)
 
@@ -60,6 +60,18 @@ A system needs a disk. There are three ways, and all of them use `tn20k-gui`:
 5. At the end type `reboot`, wait for `CamelForth`, and press **Stop** ([why](#5-fuzix)).
 
 **NitrOS-9, the first time:** the cog, **Make a NitrOS-9 disk…** ([below](#make-a-nitros-9-disk)).
+
+### On an HDMI display
+
+The board itself has a screen. Connect a display or a TV to its HDMI connector, and the console appears there as the 6809 writes it: 80 columns by 25 lines, in amber.
+
+- **The FPGA draws it**, with a terminal made in hardware. It is not a copy of the PC's window: with an SD card, the picture goes on when the app is closed.
+- There is nothing to set, in the app or in the system. It works for CamelForth, FUZIX and NitrOS-9, and for TurboKu.
+- **The keyboard stays the PC's.** Type in the app; the output is on both screens.
+- The picture is 720x480 at 60 Hz, without sound. The colour chosen in the app is for its window only.
+- The emulator has no HDMI output.
+
+If the display stays black: is the bitstream written ([section 1](#1-write-the-machine-to-the-board-once)), and does the display take 720x480 (480p)? Try another input, cable or display.
 
 ## 3. The app: `tn20k-gui`
 
