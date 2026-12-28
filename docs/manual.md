@@ -71,9 +71,9 @@ A system needs a disk. There are three ways, and all of them use `tn20k-gui`:
 **FUZIX, the first time:**
 
 1. Start `tn20k-gui`. FUZIX is chosen already, with its games as the second disk. If the list has other images: the cog, **Add an image…**, and choose `fuzix6809-system.img`.
-2. Without a board: the cog, **Emulator**, **Close**.
+2. It runs on the emulator at first. With a board, written as in [section 1](#1-write-the-machine-to-the-board-once): the cog, **Board**, **Close**.
 3. Press **Boot**. The program resets the machine and types `FUZIX` for you.
-4. Answer the questions for the date and the time, or press Enter at each. At `login:` type `root`.
+4. The date and the time are filled in for you. At `login:` type `root`.
 5. At the end type `reboot`, wait for `CamelForth`, and press **Stop** ([why](#5-fuzix)).
 
 **NitrOS-9, the first time:** the cog, **Make a NitrOS-9 disk…** ([below](#make-a-nitros-9-disk)).
@@ -117,10 +117,10 @@ A change counts from the next **Boot**; the clock and the colour change at once.
 
 **System**
 
-- **Board** or **Emulator**: the real machine, or a 6809 on this computer.
+- **Board** or **Emulator**: the real machine, or a 6809 on this computer. The emulator is chosen at the first start.
 - **Clock** (emulator): 6.5 MHz is about the speed of the real board, and **Real board speed** goes back to it. Faster uses more of the computer's CPU and battery; 1000 MHz means as fast as it can.
 - **NitrOS-9** or **FUZIX**: which system starts. An image shows by itself what it has; one that no image has is grey.
-- **Fill in the date and time**: answers the questions at a boot with this computer's time. Off at first.
+- **Fill in the date and time**: answers the questions at a boot with this computer's time. On at first; without it, answer them yourself, or press Enter at each.
 
 **Boot from**
 
