@@ -8,7 +8,7 @@ English | [日本語](docs/ja/README.md)
 
 ## What you can do with it
 
-- **Use two systems of the 8-bit age.** NitrOS-9 Level 2, with 1 MB and BASIC09, and FUZIX, with its shell, `vi` and games. The machine is about as fast as a 6809 at 6.5 MHz.
+- **Use two systems for 8-bit computers.** NitrOS-9 Level 2, which continues the OS-9 of the 1980s, with 1 MB and BASIC09; and FUZIX, a Unix of today for small machines, with its shell, `vi` and games. The machine is about as fast as a 6809 at 6.5 MHz.
 - **See it on a real screen.** The board draws its own amber text on HDMI, 80 by 25, with a terminal made in hardware.
 - **Write programs on the machine itself.** [TurboKu](https://github.com/jl1nie/turboku) is an editor and compiler in the style of the time: F9 compiles, F4 runs. Its language, ku, is compiled by a compiler written in ku, on the 6809.
 - **Start without an SD card.** An image on the PC is the disk, over the USB cable. An SD card works too.
