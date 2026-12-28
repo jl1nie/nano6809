@@ -701,9 +701,16 @@ impl App {
         s.path.iter().chain(&s.second).cloned().collect()
     }
 
-    fn new_disk(&mut self) {
+    /// An empty disk, as the second one of an image.
+    fn new_disk(&mut self, i: usize) {
         let Some(to) = rfd::FileDialog::new().add_filter("NitrOS-9", &["dsk"]).set_file_name("data.dsk").save_file() else { return };
+        let (me, p) = (self.items[i].path.clone(), to.to_string_lossy().into_owned());
         self.make_disk(to);
+        // the list may have lost an older disk of this name
+        if let Some(i) = self.items.iter().position(|i| i.path == me).filter(|_| me != p && self.items.iter().any(|i| i.path == p)) {
+            self.items[i].second = Some(p);
+            self.chosen = Some(i);
+        }
     }
 
     fn make_disk(&mut self, to: PathBuf) {
@@ -719,7 +726,7 @@ impl App {
                 self.browser = Browser::default();
                 self.chosen = self.chosen.filter(|i| *i < self.items.len());
                 self.add(vec![to]);
-                self.say(Ok("An empty NitrOS-9 disk of 4 MB. Choose it as the second disk of a NitrOS-9 image: it is /d1 there.".into()));
+                self.say(Ok("An empty NitrOS-9 disk of 4 MB is made: it is /d1, the second disk.".into()));
             }
             Err(e) => self.say(Err(format!("{}: {e}", to.display()))),
         }
@@ -862,7 +869,7 @@ impl App {
                 if look::small(ui, "×", !used).on_hover_text("Take it off this list; the file stays").clicked() {
                     remove = Some(i);
                 }
-                if item.data && !item.fuzix && look::small(ui, "Files…", true).on_hover_text("Copy files between its NitrOS-9 disk and the computer").clicked() {
+                if item.data && !item.fuzix && look::small(ui, "Look inside…", true).on_hover_text("The files of NitrOS-9 in this image: take some out, or put some in").clicked() {
                     files = Some(i);
                 }
             });
@@ -874,16 +881,6 @@ impl App {
         if !self.iss && look::row(ui, "SD card", "in the board's slot", self.card, true, |_| {}).clicked() {
             self.card = true;
         }
-        ui.horizontal(|ui| {
-            if ui.button("Add an image…").on_hover_text("NitrOS-9 or FUZIX, .img or .dsk; or drop the file on this window").clicked() {
-                if let Some(p) = rfd::FileDialog::new().add_filter("Disk images", &["img", "dsk", "os9"]).add_filter("*", &["*"]).pick_files() {
-                    self.add(p);
-                }
-            }
-            if ui.button("New data disk…").on_hover_text("An empty disk of 4 MB for NitrOS-9, to be the second disk of an image").clicked() {
-                self.new_disk();
-            }
-        });
         if let Some(i) = files {
             self.browse(self.items[i].path.clone());
             self.over = Over::Files;
@@ -960,7 +957,7 @@ impl App {
         let fit: Vec<(String, String)> = self.items.iter().filter(|o| o.path != me.path && o.data && o.fuzix == fuzix).map(|o| (o.path.clone(), self.label(o))).collect();
         let now = self.second(me);
         let shown = fit.iter().find(|f| Some(&f.0) == now.as_ref()).map_or("none".into(), |f| f.1.clone());
-        let mut other = false;
+        let (mut other, mut empty) = (false, false);
         ui.horizontal(|ui| {
             let me = &mut self.items[i];
             ui.checkbox(&mut me.keep, "Save what the OS writes in the image").on_hover_text("If not, it is lost when the machine stops");
@@ -972,9 +969,13 @@ impl App {
                     ui.selectable_value(&mut me.second, Some(p), n);
                 }
                 other = ui.selectable_label(false, "Another file…").clicked();
+                empty = !fuzix && ui.selectable_label(false, "New empty disk…").on_hover_text("4 MB, for NitrOS-9").clicked();
             });
             r.response.labelled_by(label.id).on_hover_text(if fuzix { "/usr/games in FUZIX" } else { "/d1 in NitrOS-9" });
         });
+        if empty {
+            self.new_disk(i);
+        }
         if other {
             if let Some(p) = rfd::FileDialog::new().add_filter("Disk images", &["img", "dsk", "os9"]).add_filter("*", &["*"]).pick_file() {
                 self.add_second(i, p.to_string_lossy().into_owned());
@@ -1003,10 +1004,17 @@ impl App {
     fn settings(&mut self, ui: &mut egui::Ui, state: State, busy: &[String]) {
         let idle = state == State::Idle;
         look::section(ui, "System", |ui| self.system(ui));
-        look::section(ui, "Boot from", |ui| {
+        let mut add = false;
+        let button = |ui: &mut egui::Ui| add = ui.button("Add an image…").on_hover_text("NitrOS-9 or FUZIX, .img or .dsk; or drop the file on this window").clicked();
+        look::section_with(ui, "Boot from", button, |ui| {
             self.disks(ui, busy);
             self.image(ui);
         });
+        if add {
+            if let Some(p) = rfd::FileDialog::new().add_filter("Disk images", &["img", "dsk", "os9"]).add_filter("*", &["*"]).pick_files() {
+                self.add(p);
+            }
+        }
         look::section(ui, "Terminal colour", |ui| {
             ui.horizontal(|ui| {
                 for (i, p) in PHOSPHORS.iter().enumerate() {
@@ -1064,7 +1072,7 @@ impl App {
             let mut close = false;
             ui.horizontal(|ui| {
                 ui.heading(match over {
-                    Over::Files => format!("NitrOS-9 files in {}", file_name(Path::new(&self.browser.path))),
+                    Over::Files => format!("Inside {}", file_name(Path::new(&self.browser.path))),
                     _ => "Settings".into(),
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| close = ui.button("Close").clicked());
@@ -1214,9 +1222,10 @@ impl App {
         let mut go = None;
         // where we are, and what goes into it
         ui.horizontal(|ui| {
-            ui.weak("Folder");
+            ui.weak("NitrOS-9 disk");
+            let top = file_name(Path::new(&self.browser.path));
             let last = self.browser.at.len();
-            let names = std::iter::once("Top").chain(self.browser.at.iter().map(|d| d.0.as_str()));
+            let names = std::iter::once(top.as_str()).chain(self.browser.at.iter().map(|d| d.0.as_str()));
             for (i, name) in names.enumerate() {
                 if i > 0 {
                     ui.weak("/");
@@ -1239,7 +1248,7 @@ impl App {
         }
         ui.horizontal_wrapped(|ui| {
             ui.add_enabled_ui(!locked && self.browser.error.is_none(), |ui| {
-                if ui.button("Put files in here…").on_hover_text("Copies files of this computer into the folder shown; or drop them on this window").clicked() {
+                if ui.button("Put files into the image…").on_hover_text("Copies files of this computer into the folder shown; or drop them on this window").clicked() {
                     if let Some(p) = rfd::FileDialog::new().pick_files() {
                         self.import(p);
                     }
@@ -1259,7 +1268,7 @@ impl App {
         let files = self.browser.files.iter().filter(|f| !f.is_dir() && self.browser.chosen.contains(&f.name)).count();
         ui.horizontal(|ui| {
             if ticked == 0 {
-                ui.weak(if self.browser.files.is_empty() { "This folder is empty." } else { "Tick files to save them on this computer or to delete them. Click a folder to open it." });
+                ui.weak(if self.browser.files.is_empty() { "This folder is empty." } else { "These files are inside the image. Tick some to save them on this computer or to delete them. Click a folder to open it." });
                 return;
             }
             ui.strong(format!("{ticked} ticked"));
@@ -1568,7 +1577,7 @@ mod tests {
         // a folder opens with one click, and the way back is above
         click(&mut h, "SRC");
         assert_eq!(h.state().browser.at.len(), 1);
-        click(&mut h, "Top");
+        click(&mut h, "a.dsk");
         assert!(h.state().browser.at.is_empty());
         // a file is ticked, on its box or its name
         assert!(h.query_by_label("Delete…").is_none(), "nothing is ticked");
@@ -1723,7 +1732,7 @@ mod tests {
         h.event(egui::Event::Text("no".into()));
         h.run_steps(2);
         assert!(typed.recv_timeout(Duration::from_millis(200)).is_err(), "a key went through the dialog");
-        click(&mut h, "Files…");
+        click(&mut h, "Look inside…");
         h.run_steps(5);
         h.run_steps(5);
         assert!(h.query_by_label_contains("stop it to change files").is_some());

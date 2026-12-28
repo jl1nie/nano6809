@@ -198,7 +198,24 @@ pub fn segments(ui: &mut egui::Ui, all: &[(&str, bool, bool)]) -> Option<usize> 
 /// A part of the settings.
 pub fn section(ui: &mut egui::Ui, title: &str, inside: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(4.0);
+    heading(ui, title);
+    panel(ui, inside);
+}
+
+/// The same with a button at the end of its title.
+pub fn section_with(ui: &mut egui::Ui, title: &str, end: impl FnOnce(&mut egui::Ui), inside: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        heading(ui, title);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), end);
+    });
+    panel(ui, inside);
+}
+
+fn heading(ui: &mut egui::Ui, title: &str) {
     ui.label(RichText::new(title).size(12.5).color(INK_OFF.gamma_multiply(1.5)));
+}
+
+fn panel(ui: &mut egui::Ui, inside: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::new().fill(PANEL).corner_radius(10).inner_margin(12).show(ui, |ui| {
         ui.set_width(ui.available_width());
         inside(ui);
