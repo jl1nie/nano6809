@@ -922,6 +922,17 @@ impl App {
         }
     }
 
+    /// What the emulator reaches, while it runs.
+    fn speed(&self) -> Option<f32> {
+        let s = self.engine.shared();
+        s.mhz.filter(|_| s.state == State::Running)
+    }
+
+    /// Amber if this computer cannot keep up with the clock.
+    fn speed_color(&self, ui: &egui::Ui, now: f32) -> Color32 {
+        if now < self.mhz * 0.95 { AMBER } else { ui.visuals().weak_text_color() }
+    }
+
     /// The machine, and what runs on it.
     fn system(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
@@ -942,6 +953,9 @@ impl App {
                 }
                 if changed {
                     self.engine.send(Cmd::Clock(self.mhz));
+                }
+                if let Some(now) = self.speed() {
+                    ui.colored_label(self.speed_color(ui, now), format!("runs at {now:.1} MHz"));
                 }
             });
         }
@@ -1173,6 +1187,10 @@ impl App {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if look::cog(ui, self.over == Over::Settings).on_hover_text("Settings: disk, system, colour, board").clicked() {
                     self.over = Over::Settings;
+                }
+                if let Some(now) = self.speed() {
+                    let about = if now < self.mhz * 0.95 { "This computer cannot keep up with the clock in the settings, and the system's time falls behind" } else { "The emulator's speed" };
+                    ui.colored_label(self.speed_color(ui, now), format!("{now:.1} MHz")).on_hover_text(about);
                 }
                 if !idle && !self.running.1 {
                     ui.colored_label(AMBER, "not saved").on_hover_text("What the OS writes is lost at Stop. The settings have a switch for this.");
@@ -2030,7 +2048,7 @@ mod tests {
         let d = temp("emulator");
         let image = d.join("a.dsk");
         let mut boots = blank(2880, "TEST");
-        boots[34 * 36 * 256..][..2].copy_from_slice(b"OS");
+        boots[34 * 36 * 256..][..4].copy_from_slice(b"OS\x20\xfe"); // it stays there
         boots[0x17] = 1;
         std::fs::write(&image, boots).unwrap();
         let mut h = window(&image, Some("tcp:127.0.0.1:1".into()), true);
@@ -2055,7 +2073,23 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert!(seen.contains("CamelForth") && seen.contains("NITROS9"), "{seen:?} {:?}", h.state().engine.shared().error);
+        // what it reaches is shown, and follows the clock
+        let reaches = |h: &mut Harness<App>, mhz: f32| {
+            for _ in 0..300 {
+                h.run_steps(1);
+                if h.state().speed().is_some_and(|n| (n / mhz - 1.0).abs() < 0.1) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            panic!("{:?} for {mhz} MHz", h.state().speed());
+        };
+        reaches(&mut h, iss::BOARD_MHZ);
+        h.state_mut().mhz = 2.0;
+        h.state_mut().engine.send(Cmd::Clock(2.0));
+        reaches(&mut h, 2.0);
         click(&mut h, "Settings");
+        assert!(h.query_by_label_contains("runs at").is_some());
         click(&mut h, "As the board");
         assert_eq!(h.state().mhz, iss::BOARD_MHZ);
         click(&mut h, "Close");

@@ -5,7 +5,7 @@ use std::net::TcpStream;
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use crate::iss::Iss;
 use tn20k::board::{Board, Port};
 use tn20k::charset::Charset;
@@ -62,6 +62,8 @@ pub struct Shared {
     pub line: String,
     pub reads: u64,
     pub writes: u64,
+    /// How fast the emulator really is, in MHz.
+    pub mhz: Option<f32>,
     pub error: Option<String>,
     pub ice: Result<u16, String>,
 }
@@ -89,6 +91,7 @@ impl Engine {
             line: String::new(),
             reads: 0,
             writes: 0,
+            mhz: None,
             error: None,
             ice,
         }));
@@ -190,6 +193,7 @@ impl Worker {
         self.set(|s| {
             s.state = State::Running;
             s.line = line;
+            s.mhz = None;
             if clear {
                 s.term = new_term();
                 s.drawn += 1;
@@ -202,6 +206,7 @@ impl Worker {
         let mut typist = Typist::new(word, Default::default(), None);
         let mut client: Option<TcpStream> = None;
         let mut counts = (0, 0);
+        let mut from = (Instant::now(), board.cycles());
         let mut charset = Charset::new(font_char);
         loop {
             let text = board.text()?;
@@ -217,6 +222,14 @@ impl Worker {
                     s.drawn += u64::from(!text.is_empty());
                     (s.reads, s.writes) = now;
                 });
+            }
+            if from.0.elapsed() >= Duration::from_secs(1) {
+                let to = (Instant::now(), board.cycles());
+                // none after a reset: it begins at 0 again
+                if let Some(n) = to.1.zip(from.1).and_then(|(b, a)| b.checked_sub(a)) {
+                    self.set(|s| s.mhz = Some((n as f64 / (to.0 - from.0).as_secs_f64() / 1e6) as f32));
+                }
+                from = to;
             }
             let raw = board.ice();
             if let Some(c) = &mut client {
@@ -244,7 +257,10 @@ impl Worker {
                             return Err(io::Error::other("the board does not answer"));
                         }
                     }
-                    Ok(Cmd::Clock(mhz)) => board.set_clock(mhz),
+                    Ok(Cmd::Clock(mhz)) => {
+                        board.set_clock(mhz);
+                        from = (Instant::now(), board.cycles());
+                    }
                     Ok(Cmd::Stop) => return Ok(false),
                     Ok(Cmd::Quit) | Err(TryRecvError::Disconnected) => return Ok(true),
                     Ok(Cmd::Start(_)) => {}
@@ -268,6 +284,10 @@ trait Guest {
     /// Sectors read and written.
     fn counts(&self) -> (u64, u64);
     fn set_clock(&mut self, _: f32) {}
+    /// Of the emulator's CPU so far.
+    fn cycles(&self) -> Option<u64> {
+        None
+    }
     fn ice(&mut self) -> Vec<u8> {
         vec![]
     }
@@ -315,6 +335,9 @@ impl Guest for Iss {
     }
     fn set_clock(&mut self, mhz: f32) {
         Iss::set_clock(self, mhz);
+    }
+    fn cycles(&self) -> Option<u64> {
+        Some(Iss::cycles(self))
     }
 }
 

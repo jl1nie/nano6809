@@ -203,6 +203,11 @@ impl Iss {
         self.keys.extend(k);
     }
 
+    /// Since the reset.
+    pub fn cycles(&self) -> u64 {
+        self.cpu.cycles
+    }
+
     pub fn counts(&self) -> (u64, u64) {
         (self.soc.image.reads, self.soc.image.writes)
     }
