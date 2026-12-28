@@ -497,6 +497,7 @@ impl App {
             shot: o.screenshot.map(|p| (Instant::now() + Duration::from_secs_f32(o.after), p)),
             typed: o.typed.map(|s| (Instant::now() + Duration::from_secs_f32(o.after / 2.0), s)),
         };
+        app.fit();
         app.open_browser();
         if o.start {
             app.start(true);
@@ -800,7 +801,8 @@ impl App {
                 (self.card, self.chosen) = (false, Some(i));
             }
         }
-        if look::row(ui, "SD card", if self.iss { "in the board's slot; the emulator has none" } else { "in the board's slot" }, self.card, !self.iss, |_| {}).clicked() {
+        // the emulator has none
+        if !self.iss && look::row(ui, "SD card", "in the board's slot", self.card, true, |_| {}).clicked() {
             self.card = true;
         }
         ui.horizontal(|ui| {
@@ -822,34 +824,65 @@ impl App {
         }
     }
 
+    /// The emulator has no card: take an image.
+    fn fit(&mut self) {
+        if self.iss && self.card {
+            self.card = false;
+            self.chosen = self.chosen.or(self.items.iter().position(|i| i.bootable));
+        }
+    }
+
+    /// The machine, and what runs on it.
     fn system(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            if let Some(n) = look::segments(ui, &[("Board", true, !self.iss), ("Emulator", true, self.iss)]) {
+                self.iss = n == 1;
+                self.fit();
+            }
+            ui.weak(if self.iss { "a 6809 on this computer" } else { "the Tang Nano 20K" });
+        });
+        if self.iss {
+            ui.horizontal(|ui| {
+                let label = ui.label("Clock");
+                let slider = egui::Slider::new(&mut self.mhz, 1.0..=iss::MOST_MHZ).logarithmic(true).step_by(0.5).suffix(" MHz");
+                let mut changed = ui.add(slider).labelled_by(label.id).on_hover_text("Also while it runs").changed();
+                if ui.button("As the board").clicked() {
+                    self.mhz = iss::BOARD_MHZ;
+                    changed = true;
+                }
+                if changed {
+                    self.engine.send(Cmd::Clock(self.mhz));
+                }
+            });
+        }
         let item = self.chosen.filter(|_| !self.card).and_then(|i| self.items.get(i));
-        let has = |w: &str| self.card || item.is_some_and(|i| i.systems.contains(&w));
         let now = if self.card { self.word } else { item.filter(|i| i.bootable).map_or("-", Item::boot) };
+        let has = |w: &str| self.card || self.items.iter().any(|i| i.systems.contains(&w));
         // without an image's help the card may also have neither
         let words = &WORDS[..if self.card { 3 } else { 2 }];
         let all: Vec<_> = words.iter().map(|w| (if w.is_empty() { "CamelForth only" } else { system(w) }, has(w), now == *w)).collect();
         if let Some(n) = look::segments(ui, &all) {
-            match self.chosen {
-                _ if self.card => self.word = WORDS[n],
-                Some(i) => self.choose(i, WORDS[n]),
+            let w = WORDS[n];
+            // the image chosen, or else the first one that has it
+            let with = |i: &usize| self.items[*i].systems.contains(&w);
+            match self.chosen.filter(with).or_else(|| (0..self.items.len()).find(with)) {
+                _ if self.card => self.word = w,
+                Some(i) => self.choose(i, w),
                 None => {}
             }
         }
         if self.card {
             ui.weak("Choose the one that is on the card.");
         }
-        let image = self.chosen.filter(|i| !self.card && self.items[*i].bootable);
-        ui.horizontal(|ui| {
-            if let Some(i) = image {
-                ui.checkbox(&mut self.items[i].keep, "Save what the OS writes in the image").on_hover_text("If not, it is lost when the machine stops");
-                ui.add_space(12.0);
-            }
-            if image.is_some() || self.card && !self.word.is_empty() {
-                ui.checkbox(&mut self.clock, "Fill in the date and time").on_hover_text("Answers the system's questions at a boot with this computer's time");
-            }
-        });
-        let Some(i) = image else { return };
+        if !self.card || !self.word.is_empty() {
+            ui.checkbox(&mut self.clock, "Fill in the date and time").on_hover_text("Answers the system's questions at a boot with this computer's time");
+        }
+    }
+
+    /// How the image chosen is used.
+    fn image(&mut self, ui: &mut egui::Ui) {
+        let Some(i) = self.chosen.filter(|i| !self.card && self.items[*i].bootable) else { return };
+        ui.checkbox(&mut self.items[i].keep, "Save what the OS writes in the image").on_hover_text("If not, it is lost when the machine stops");
         let me = &self.items[i];
         let fuzix = me.boot() == "FUZIX";
         let fit: Vec<(String, String)> = self.items.iter().filter(|o| o.path != me.path && o.data && o.fuzix == fuzix).map(|o| (o.path.clone(), o.name())).collect();
@@ -873,8 +906,11 @@ impl App {
 
     fn settings(&mut self, ui: &mut egui::Ui, state: State, busy: &[String]) {
         let idle = state == State::Idle;
-        look::section(ui, "Boot from", |ui| self.disks(ui, busy));
         look::section(ui, "System", |ui| self.system(ui));
+        look::section(ui, "Boot from", |ui| {
+            self.disks(ui, busy);
+            self.image(ui);
+        });
         look::section(ui, "Terminal colour", |ui| {
             ui.horizontal(|ui| {
                 for (i, p) in PHOSPHORS.iter().enumerate() {
@@ -882,52 +918,33 @@ impl App {
                 }
             });
         });
-        look::section(ui, "Machine", |ui| {
-            ui.horizontal(|ui| {
-                if let Some(n) = look::segments(ui, &[("Board", true, !self.iss), ("Emulator", true, self.iss)]) {
-                    self.iss = n == 1;
-                }
-                if self.iss {
-                    ui.weak("A 6809 on this computer, without a board");
-                } else if ui.add_enabled(idle, egui::Button::new("Write the board's flash…")).on_hover_text("Once, to make the board the 6809 machine").clicked() {
-                    self.flash = Some(flashui::Dialog::new(self.board));
-                    self.over = Over::Nothing;
-                }
-            });
-            if self.iss {
-                ui.horizontal(|ui| {
-                    let label = ui.label("Clock");
-                    let slider = egui::Slider::new(&mut self.mhz, 1.0..=iss::MOST_MHZ).logarithmic(true).step_by(0.5).suffix(" MHz");
-                    let mut changed = ui.add(slider).labelled_by(label.id).on_hover_text("Also while it runs").changed();
-                    if ui.button("As the board").clicked() {
-                        self.mhz = iss::BOARD_MHZ;
-                        changed = true;
-                    }
-                    if changed {
-                        self.engine.send(Cmd::Clock(self.mhz));
-                    }
-                });
-            } else {
-                if !idle {
-                    ui.colored_label(AMBER, "The machine is running. Stop it to change these.");
-                }
-                ui.add_enabled_ui(idle, |ui| {
-                    ui.horizontal(|ui| {
-                        let label = ui.label("Port");
-                        let auto = "find the board";
-                        let r = egui::ComboBox::from_id_salt("port").width(260.0).selected_text(self.port.as_deref().unwrap_or(auto)).show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.port, None, auto);
-                            for p in &self.ports {
-                                ui.selectable_value(&mut self.port, Some(p.clone()), p);
-                            }
-                        });
-                        if r.response.labelled_by(label.id).clicked() {
-                            self.ports = tn20k::link::ports();
-                        }
-                        ui.checkbox(&mut self.slow, "Slow (115200)").on_hover_text("If the fast line fails");
-                    });
-                });
+        if self.iss {
+            return;
+        }
+        look::section(ui, "Board connection", |ui| {
+            if !idle {
+                ui.colored_label(AMBER, "The machine is running. Stop it to change these.");
             }
+            ui.add_enabled_ui(idle, |ui| {
+                ui.horizontal(|ui| {
+                    let label = ui.label("Port");
+                    let auto = "find the board";
+                    let r = egui::ComboBox::from_id_salt("port").width(180.0).truncate().selected_text(self.port.as_deref().unwrap_or(auto)).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.port, None, auto);
+                        for p in &self.ports {
+                            ui.selectable_value(&mut self.port, Some(p.clone()), p);
+                        }
+                    });
+                    if r.response.labelled_by(label.id).clicked() {
+                        self.ports = tn20k::link::ports();
+                    }
+                    ui.checkbox(&mut self.slow, "Slow (115200)").on_hover_text("If the fast line fails");
+                    if ui.button("Write the board's flash…").on_hover_text("Once, to make the board the 6809 machine").clicked() {
+                        self.flash = Some(flashui::Dialog::new(self.board));
+                        self.over = Over::Nothing;
+                    }
+                });
+            });
             let s = self.engine.shared();
             if state == State::Running {
                 ui.weak(format!("{}   read {}   written {}", s.line, s.reads, s.writes));
@@ -1761,12 +1778,12 @@ mod tests {
         h.run_steps(3);
         click(&mut h, "Close");
         click(&mut h, "Settings");
+        click(&mut h, "SD card");
+        assert!(h.state().card);
         click(&mut h, "Emulator");
-        assert!(h.query_by_label("Port").is_none());
+        assert!(h.query_by_label("Port").is_none() && h.query_by_label("SD card").is_none(), "the emulator has neither");
+        assert!(!h.state().card && h.state().chosen == Some(0) && h.state().can_boot());
         click(&mut h, "Close");
-        h.state_mut().card = true;
-        assert!(!h.state().can_boot(), "the emulator has no card");
-        h.state_mut().card = false;
         click(&mut h, "Boot");
         // it types the word at the prompt; there is no system to start
         let mut seen = String::new();

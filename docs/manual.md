@@ -24,7 +24,7 @@ On macOS and Linux this needs [openFPGALoader](https://github.com/trabucayre/ope
 2. In the settings choose the image, or the SD card in the board, and the system; and a **Second disk**, if you have one.
 3. Close them and press **Boot**. The program resets the machine, types the word that starts the system (`NITROS9` or `FUZIX`, as the image has it). Answer the questions for the date and time, or let the program do it: **Fill in the date and time** in the settings. The command line version always does (`--no-clock`: it does not).
 
-Without a board, choose **Emulator** under Machine in the settings first: the same images run on the PC.
+Without a board, choose **Emulator** at the top of the settings first: the same images run on the PC.
 
 ![tn20k-gui with TurboKu on FUZIX](tn20k-gui.png)
 
