@@ -45,8 +45,8 @@ Tang Nano 20K の実機（2026 年 12 月 24 日。6809 のビットストリー
 [リリース](https://github.com/jl1nie/rs6809-fpga/releases)に、6809 の機械のビットストリームと PC 側のプログラムがある。Gowin EDA もほかのツールも要らない：
 
 1. ボードを USB でつなぐ。ネットにつながっていれば、FTDI のドライバは Windows が自動で入れる。ボードが見つからないときは [FTDI](https://ftdichip.com/drivers/) から入れる。
-2. `tn20k-gui` の「Board flash…」で、ボードのフラッシュの今の内容を保存し、ビットストリームを書き込む。以後、ボードは電源を入れると 6809 の機械として起動する。保存したファイルをビットストリームとして選べば、元の内容に戻せる。
-3. ディスクイメージを追加して「Boot」を押す。リリースには、[ku](https://github.com/jl1nie/turboku) コンパイラとエディタ TurboKu を入れた FUZIX がある（`fuzix6809-system.img`。ゲームは 2 台目のディスク）。
+2. `tn20k-gui` の歯車の「Write the board's flash…」で、ボードのフラッシュの今の内容を保存し、ビットストリームを書き込む。以後、ボードは電源を入れると 6809 の機械として起動する。保存したファイルをビットストリームとして選べば、元の内容に戻せる。
+3. 設定（歯車）でディスクイメージを追加し、閉じて **Boot** を押す。リリースには、[ku](https://github.com/jl1nie/turboku) コンパイラとエディタ TurboKu を入れた FUZIX がある（`fuzix6809-system.img`。ゲームは 2 台目のディスク）。
 
 コマンドなら `tn20k --save-flash before.bin`、続けて `tn20k --write-flash rs6809fpga_6809.fs`。macOS（Apple Silicon）と Linux 用のプログラムもリリースにある（ビットストリームは別ファイル）。フラッシュへの書き込みには [openFPGALoader](https://github.com/trabucayre/openFPGALoader) を使う。この 2 つはボードでは未確認。
 
@@ -133,13 +133,19 @@ E:q
 
 ### ウィンドウ版：`tn20k-gui`
 
-`tn20k` と同じことをウィンドウで行う（Windows と Linux、表示は英語。`make gui`、または `host/` で `cargo build --release --features gui`）：
+`tn20k` と同じことをウィンドウで行う（Windows、macOS、Linux。`make gui`、または `host/` で `cargo build --release --features gui`）：
 
 ![tn20k-gui](../tn20k-gui.png)
 
-- **Images**：NitrOS-9 と FUZIX のイメージの一覧。選んで起動し、コピーを作り、2 台目のディスクを付け（`--disk2`）、NitrOS-9 用の空のディスクも作れる（`--new-disk`）。カードのイメージ（`.img`）と、OS-9 のディスクそのもの（`.dsk`、256 バイトのセクタ）の両方が使える（`tn20k --disk` でも同じ）。「Keep what the OS writes」を外すと、変更は停止時に消える。
-- **Screen**：コンソール。HDMI と同じフォントで描く。起動時の日時の質問には PC の時計で答える。
-- **Files**：NitrOS-9 のイメージの中を見て、PC とファイルをやり取りし、フォルダの作成と削除ができる。テキストの改行は変換する（OS-9 は CR）。使用中のイメージは変更できないので、先に Stop で停止する。変更はファイルに直接書かれるので、コピーを使うこと。
+端末そのもので、VT100 の罫線（`ESC ( 0`）も出る。フォントは HDMI と同じ。表示は英語。
+
+- 端末の上に **Boot**、**Reset**、**Stop** が並び、その隣に Boot で起動するものが出る。
+- 起動するものは設定（歯車）で選ぶ。イメージかボードの SD カード、そして OS を選ぶ。イメージは、入っている OS が分かる。カードの中身は PC から見えないので、入っている OS を自分で選ぶ（**CamelForth only** は何も打たない）。カードのイメージ（`.img`）と、OS-9 のディスクそのもの（`.dsk`、256 バイトのセクタ）の両方が使える。起動中に変えた分は、次の Boot から効く。カードのときは **Connect only** で、動いているマシンにリセットせずにつなげる。
+- OS が書いた内容をイメージに保存するかも設定で決める。保存しないときは、端末の上に **not saved** と出る。データ用のディスクが一覧にあれば、2 台目のディスク（`--disk2`）も選べる。
+- 設定の **Fill in the date and time** を入れると、NitrOS-9 と FUZIX の起動時の日時の質問に、PC の時刻で自動で答える。初期値はオフで、そのときは自分で答える。
+- NitrOS-9 のディスクがあるイメージの **Files…**：PC との間のコピー、フォルダの作成、削除。テキストの改行は変換する（OS-9 は CR）。使用中のイメージは変更できないので、先に Stop で停止する。変更はファイルに直接書かれるので、コピーを使うこと。
+- **New data disk…**：NitrOS-9 用の空のディスクを作る（`--new-disk`）。イメージの 2 台目のディスクにできる。
+- 設定にはほかに、画面の色（アンバー、グリーン、VT100 の白）、ポートと速度、ボードのフラッシュへの書き込みがある。
 
 キーはそのまま NitrOS-9 に届く。Ctrl-E でプログラムが止まる（Ctrl-C もだが、BASIC09 は無視する）。端末の設定でフロー制御がオフなので、Ctrl-S と Ctrl-Q では表示は止まらない。
 

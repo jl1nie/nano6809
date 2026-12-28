@@ -7,8 +7,8 @@ https://github.com/jl1nie/rs6809-fpga
 
 The bitstream, rs6809fpga_6809.fs, is a separate file of the same release.
 Put it next to the programs. To write it to the board, once, install
-openFPGALoader (macOS: brew install openfpgaloader), then use "Board flash..."
-in tn20k-gui or:
+openFPGALoader (macOS: brew install openfpgaloader), then in
+tn20k-gui the cog, "Write the board's flash...", or:
   ./tn20k --save-flash before.bin
   ./tn20k --write-flash rs6809fpga_6809.fs
 

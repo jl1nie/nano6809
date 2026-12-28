@@ -8,6 +8,7 @@ use std::net::TcpStream;
 use std::process::ExitCode;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use tn20k::board::{Board, Port, BASE_BAUD};
+use tn20k::charset::{cp437, Charset};
 use tn20k::image::Image;
 use tn20k::link::{find_port, function_key, ice_door, load_script, Clock, Input, Typist};
 use tn20k::rbf::{boot_word, new_disk, same_file};
@@ -157,18 +158,9 @@ fn keyboard(tx: Sender<Input>) {
     });
 }
 
-fn show(text: &[u8]) -> io::Result<()> {
-    let mut v = Vec::with_capacity(text.len());
-    for &b in text {
-        match b {
-            0x0c => v.extend_from_slice(b"\x1b[2J\x1b[H"), // clears, as on the HDMI console
-            0x0e | 0x0f => {}                              // would change the character set
-            0x80.. => v.push(b'?'),
-            _ => v.push(b),
-        }
-    }
+fn show(text: &str) -> io::Result<()> {
     let mut out = io::stdout().lock();
-    out.write_all(&v)?;
+    out.write_all(text.as_bytes())?;
     out.flush()
 }
 
@@ -182,11 +174,12 @@ impl Drop for RawMode {
 
 fn session(board: &mut Board, rx: &Receiver<Input>, typist: &mut Typist, mut clock: Option<Clock>) -> io::Result<()> {
     let mut client: Option<TcpStream> = None;
+    let mut charset = Charset::new(cp437);
     loop {
         board.pump()?;
         let text = std::mem::take(&mut board.console);
         if !text.is_empty() {
-            show(&text)?;
+            show(&charset.for_term(&text))?;
         }
         typist.watch(&text);
         if let Some(now) = clock.as_mut().and_then(|c| c.watch(&text)) {

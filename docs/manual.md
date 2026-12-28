@@ -7,7 +7,7 @@ For the release: the board, a USB cable and a PC. No SD card and no FPGA tools a
 ## 1. Write the machine to the board (once)
 
 1. Connect the board by USB. Windows installs FTDI's driver by itself when it is online; if the board is not found, get it from <https://ftdichip.com/drivers/>.
-2. Start `tn20k-gui`, press **Board flash…**, choose a file for what is in the flash now, and write. Keep that file: written back the same way, it restores the maker's design.
+2. Start `tn20k-gui`, open the settings with the cog at the top right, then **Write the board's flash…**, choose a file for what is in the flash now, and write. Keep that file: written back the same way, it restores the maker's design.
 
 With the command line:
 
@@ -20,11 +20,11 @@ On macOS and Linux this needs [openFPGALoader](https://github.com/trabucayre/ope
 
 ## 2. Start a system
 
-1. FUZIX of the release is in the list at the first start, with its games as the second disk, if the images are in the directory of `tn20k-gui`: go to 3. For another system, **Add…** its disk image (or drop the file on the window).
-2. Choose a **Second disk**, if you have one.
-3. **Boot**. The program resets the machine, types the word that starts the system (`NITROS9` or `FUZIX`, as the image has it) and answers the questions for the date and time.
+1. FUZIX of the release is in the list at the first start, with its games as the second disk, if the images are in the directory of `tn20k-gui`: go to 3. For another system, open the settings with the cog and press **Add an image…** (or drop the file on the window).
+2. In the settings choose the image, or the SD card in the board, and the system; and a **Second disk**, if you have one.
+3. Close them and press **Boot**. The program resets the machine, types the word that starts the system (`NITROS9` or `FUZIX`, as the image has it). Answer the questions for the date and time, or let the program do it: **Fill in the date and time** in the settings. The command line version always does (`--no-clock`: it does not).
 
-![tn20k-gui with FUZIX and its games](tn20k-gui.png)
+![tn20k-gui with TurboKu on FUZIX](tn20k-gui.png)
 
 ```sh
 tn20k --disk fuzix6809-system.img --disk2 fuzix6809-games.img
@@ -33,7 +33,7 @@ tn20k --disk multicomp09-level2-tools.img --disk2 data.dsk
 
 | | In the window | Command line |
 |---|---|---|
-| Try something without changing the images | clear "Keep what the OS writes" | `--discard` |
+| Try something without changing the images | cog, clear "Save what the OS writes in the image" | `--discard` |
 | Reset | Reset | S2 on the board |
 | End | Stop, or close the window | Ctrl-] |
 
