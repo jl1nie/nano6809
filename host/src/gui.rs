@@ -737,7 +737,7 @@ impl App {
         let Some(to) = to else { return };
         if chosen.len() > 1 {
             if let Some(p) = to.iter().find(|p| p.exists()) {
-                return self.say(Err(format!("{}: {}", "stopped, as the PC has a file of this name", p.display())));
+                return self.say(Err(format!("{}: {}", "stopped, as this computer has a file of this name", p.display())));
             }
         }
         let text = self.text_ends;
@@ -748,7 +748,7 @@ impl App {
             }
             Ok(())
         });
-        self.say(r.map(|()| format!("{} {}", chosen.len(), "file(s) copied to the PC")).map_err(|e| e.to_string()));
+        self.say(r.map(|()| format!("{} {}", chosen.len(), "file(s) saved on this computer")).map_err(|e| e.to_string()));
     }
 
     fn import(&mut self, paths: Vec<PathBuf>) {
@@ -783,7 +783,7 @@ impl App {
             }
             Ok(())
         });
-        self.changed(r, format!("{n} {}", "file(s) copied into the image"));
+        self.changed(r, format!("{n} {}", "file(s) put into the image"));
     }
 
     fn changed(&mut self, r: Result<(), String>, done: String) {
@@ -814,7 +814,7 @@ impl App {
                     "Replace"
                 }
                 Ask::NewDir(name) => {
-                    ui.heading("New directory");
+                    ui.heading("New folder");
                     ui.text_edit_singleline(name).request_focus();
                     if ui.input(|i| i.key_pressed(Key::Enter)) {
                         answer = Some(true);
@@ -1064,7 +1064,7 @@ impl App {
             let mut close = false;
             ui.horizontal(|ui| {
                 ui.heading(match over {
-                    Over::Files => format!("Files in {}", file_name(Path::new(&self.browser.path))),
+                    Over::Files => format!("NitrOS-9 files in {}", file_name(Path::new(&self.browser.path))),
                     _ => "Settings".into(),
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| close = ui.button("Close").clicked());
@@ -1212,76 +1212,90 @@ impl App {
         }
         let locked = busy.contains(&self.browser.path);
         let mut go = None;
+        // where we are, and what goes into it
         ui.horizontal(|ui| {
-            if ui.link("/").clicked() {
-                go = Some(0);
-            }
-            for (i, (name, _)) in self.browser.at.iter().enumerate() {
-                if ui.link(format!("{name} /")).clicked() {
-                    go = Some(i + 1);
+            ui.weak("Folder");
+            let last = self.browser.at.len();
+            let names = std::iter::once("Top").chain(self.browser.at.iter().map(|d| d.0.as_str()));
+            for (i, name) in names.enumerate() {
+                if i > 0 {
+                    ui.weak("/");
+                }
+                if i == last {
+                    ui.strong(name);
+                } else if ui.link(name).on_hover_text("Go back to this folder").clicked() {
+                    go = Some(i);
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.weak(format!("{} {} KB", "free", self.browser.free / 1024));
                 if ui.button("Reload").clicked() {
-                    go = Some(self.browser.at.len());
+                    go = Some(last);
                 }
+                ui.weak(format!("{} KB free", self.browser.free / 1024));
             });
-        });
-        ui.horizontal_wrapped(|ui| {
-            let some = self.browser.chosen.iter().any(|n| self.browser.files.iter().any(|f| !f.is_dir() && f.name == *n));
-            if ui.add_enabled(some, egui::Button::new("Copy to the PC…")).clicked() {
-                self.export();
-            }
-            ui.add_enabled_ui(!locked && self.browser.error.is_none(), |ui| {
-                if ui.button("Copy from the PC…").clicked() {
-                    if let Some(p) = rfd::FileDialog::new().pick_files() {
-                        self.import(p);
-                    }
-                }
-                if ui.button("New directory…").clicked() {
-                    self.ask = Some(Ask::NewDir(String::new()));
-                }
-                if ui.add_enabled(!self.browser.chosen.is_empty(), egui::Button::new("Delete…")).clicked() {
-                    self.ask = Some(Ask::Delete(self.browser.chosen.iter().cloned().collect()));
-                }
-            });
-            ui.checkbox(&mut self.text_ends, "Convert line ends of texts");
         });
         if locked {
             ui.colored_label(AMBER, "The machine uses this image: stop it to change files here.");
         }
+        ui.horizontal_wrapped(|ui| {
+            ui.add_enabled_ui(!locked && self.browser.error.is_none(), |ui| {
+                if ui.button("Put files in here…").on_hover_text("Copies files of this computer into the folder shown; or drop them on this window").clicked() {
+                    if let Some(p) = rfd::FileDialog::new().pick_files() {
+                        self.import(p);
+                    }
+                }
+                if ui.button("New folder…").clicked() {
+                    self.ask = Some(Ask::NewDir(String::new()));
+                }
+            });
+            ui.checkbox(&mut self.text_ends, "Convert line ends of texts").on_hover_text("OS-9 ends a line with CR alone. Both ways; programs and other files stay as they are");
+        });
         ui.separator();
         if let Some(e) = &self.browser.error {
             ui.label(e);
         }
+        // what is done with the files ticked
+        let ticked = self.browser.chosen.len();
+        let files = self.browser.files.iter().filter(|f| !f.is_dir() && self.browser.chosen.contains(&f.name)).count();
+        ui.horizontal(|ui| {
+            if ticked == 0 {
+                ui.weak(if self.browser.files.is_empty() { "This folder is empty." } else { "Tick files to save them on this computer or to delete them. Click a folder to open it." });
+                return;
+            }
+            ui.strong(format!("{ticked} ticked"));
+            if ui.add_enabled(files > 0, egui::Button::new("Save on this computer…")).on_disabled_hover_text("Folders cannot be saved, only files").clicked() {
+                self.export();
+            }
+            if ui.add_enabled(!locked, egui::Button::new("Delete…")).clicked() {
+                self.ask = Some(Ask::Delete(self.browser.chosen.iter().cloned().collect()));
+            }
+            if ui.button("Untick all").clicked() {
+                self.browser.chosen.clear();
+            }
+        });
         let mut open = None;
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-            egui::Grid::new("files").num_columns(3).striped(true).spacing([28.0, 5.0]).show(ui, |ui| {
-                for h in ["Name", "Size", "Date"] {
-                    ui.weak(h);
-                }
-                ui.end_row();
-                for f in &self.browser.files {
-                    let on = self.browser.chosen.contains(&f.name);
-                    let label = if f.is_dir() { format!("{}/", f.name) } else { f.name.clone() };
-                    let r = ui.add(egui::Button::selectable(on, RichText::new(format!("{label:<30}")).monospace()).min_size(vec2(260.0, 0.0)));
-                    if r.double_clicked() && f.is_dir() {
-                        open = Some((f.name.clone(), f.fd));
-                    } else if r.clicked() {
-                        let many = ui.input(|i| i.modifiers.command);
-                        if !many {
-                            self.browser.chosen.clear();
-                        }
-                        if !(many && self.browser.chosen.remove(&f.name)) {
-                            self.browser.chosen.insert(f.name.clone());
+            for f in &self.browser.files {
+                let on = self.browser.chosen.contains(&f.name);
+                let mut tick = false;
+                ui.horizontal(|ui| {
+                    let mut now = on;
+                    let r = ui.checkbox(&mut now, "");
+                    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, now, format!("Tick {}", f.name)));
+                    tick |= r.clicked();
+                    let size = if f.is_dir() { "folder".into() } else { f.size.to_string() };
+                    if look::entry(ui, &f.name, &size, &f.date_text(), f.is_dir(), on).clicked() {
+                        if f.is_dir() {
+                            open = Some((f.name.clone(), f.fd));
+                        } else {
+                            tick = true;
                         }
                     }
-                    ui.label(if f.is_dir() { String::new() } else { f.size.to_string() });
-                    ui.weak(f.date_text());
-                    ui.end_row();
+                });
+                if tick && !self.browser.chosen.remove(&f.name) {
+                    self.browser.chosen.insert(f.name.clone());
                 }
-            });
+            }
         });
         if let Some(d) = open {
             self.browser.at.push(d);
@@ -1527,7 +1541,7 @@ mod tests {
         let mut h = window(&image, None, true);
         h.run_steps(3);
 
-        click(&mut h, "New directory…");
+        click(&mut h, "New folder…");
         h.event(egui::Event::Text("SRC".into()));
         h.run_steps(3);
         click(&mut h, "Create");
@@ -1551,8 +1565,18 @@ mod tests {
             assert_eq!(v.find(v.root(), "my_text.b09").unwrap().unwrap().size, size);
         }
 
-        let row = format!("{:<30}", "my_text.b09");
-        click(&mut h, &row);
+        // a folder opens with one click, and the way back is above
+        click(&mut h, "SRC");
+        assert_eq!(h.state().browser.at.len(), 1);
+        click(&mut h, "Top");
+        assert!(h.state().browser.at.is_empty());
+        // a file is ticked, on its box or its name
+        assert!(h.query_by_label("Delete…").is_none(), "nothing is ticked");
+        click(&mut h, "Tick SRC");
+        assert!(h.state().browser.chosen.contains("SRC") && h.state().browser.at.is_empty());
+        click(&mut h, "Untick all");
+        click(&mut h, "my_text.b09");
+        assert!(h.query_by_label("Save on this computer…").is_some());
         click(&mut h, "Delete…");
         click(&mut h, "Cancel");
         assert_eq!(names(&image).len(), 2);
@@ -1703,7 +1727,7 @@ mod tests {
         h.run_steps(5);
         h.run_steps(5);
         assert!(h.query_by_label_contains("stop it to change files").is_some());
-        click(&mut h, "New directory…");
+        click(&mut h, "New folder…");
         assert!(h.state().ask.is_none(), "a change was offered while the machine runs");
         click(&mut h, "Close");
         assert!(h.state().over == Over::Nothing && h.query_by_label("Close").is_none());
