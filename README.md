@@ -59,8 +59,8 @@ tests/    console scripts, ice_test.py
 A [release](https://github.com/jl1nie/rs6809-fpga/releases) has the 6809 machine's bitstream and the PC programs. Neither Gowin EDA nor other tools are needed:
 
 1. Connect the board by USB. Windows installs FTDI's driver by itself when it is online; if no board is found, get it from [FTDI](https://ftdichip.com/drivers/).
-2. In `tn20k-gui`, "Board flash…" saves what is in the board's flash and writes the bitstream there. From then on the board starts as the 6809 machine. The saved file, chosen as the bitstream, puts the old contents back.
-3. Add a disk image and press "Boot". The release has FUZIX with the [ku](https://github.com/jl1nie/turboku) compiler and its editor TurboKu: `fuzix6809-system.img`, and the games as a second disk.
+2. In `tn20k-gui`, the cog, "Write the board's flash…" saves what is in the board's flash and writes the bitstream there. From then on the board starts as the 6809 machine. The saved file, chosen as the bitstream, puts the old contents back.
+3. Add a disk image in the settings, close them and press **Boot**. The release has FUZIX with the [ku](https://github.com/jl1nie/turboku) compiler and its editor TurboKu: `fuzix6809-system.img`, and the games as a second disk.
 
 The same with the command line: `tn20k --save-flash before.bin`, then `tn20k --write-flash rs6809fpga_6809.fs`. For macOS (Apple silicon) and Linux the release has the programs without the bitstream, which is a file of its own there; they write the flash with [openFPGALoader](https://github.com/trabucayre/openFPGALoader). These two have not been tried with a board.
 
@@ -147,13 +147,19 @@ E:q
 
 ### The window: `tn20k-gui`
 
-The same as `tn20k` with a window (Windows and Linux; `make gui`, or `cargo build --release --features gui` in `host/`):
+The same as `tn20k` with a window (Windows, macOS and Linux; `make gui`, or `cargo build --release --features gui` in `host/`):
 
 ![tn20k-gui](docs/tn20k-gui.png)
 
-- **Images**: a list of your NitrOS-9 and FUZIX images; boot any of them, make copies, give it a second disk (`--disk2`), make an empty one for NitrOS-9 (`--new-disk`). Both card images (`.img`) and bare OS-9 disks (`.dsk`, 256-byte sectors) work, also with `tn20k --disk`. Without "Keep what the OS writes" changes are lost at the end.
-- **Screen**: the console, drawn with the font of the HDMI output. The question for the time at boot is answered from the PC's clock.
-- **Files**: look into a NitrOS-9 image, copy files to and from the PC, make directories, delete. Line ends of texts are converted (OS-9 uses CR). The image the machine is using is locked; stop first. The changes go straight into the file: work on a copy.
+It is a terminal, a VT100 with its line drawing set (`ESC ( 0`), in the font of the HDMI output.
+
+- **Boot**, **Reset** and **Stop** are above the terminal, and beside them what Boot starts.
+- The settings (the cog) say what that is: one of your images or the SD card in the board, and the system. An image shows which systems it has; what is on the card cannot be seen from the PC, so choose the one it has (**CamelForth only** types nothing). Card images (`.img`) and bare OS-9 disks (`.dsk`, 256-byte sectors) both work. While the machine runs, a change counts from the next Boot. With the card, **Connect only** joins a running machine without a reset.
+- A switch says whether what the OS writes is saved in the image; **not saved** above the terminal warns that it is not. A second disk (`--disk2`) is chosen there too, once a data disk is in the list.
+- **Fill in the date and time** in the settings answers the questions of NitrOS-9 and FUZIX at a boot with the PC's time. It is off at first: they are then yours to answer.
+- **Files…** at an image with a NitrOS-9 disk: copy files between it and the PC, make directories, delete. Line ends of texts are converted (OS-9 uses CR). The image the machine is using is locked; stop first. The changes go straight into the file: work on a copy.
+- **New data disk…** makes an empty disk for NitrOS-9 (`--new-disk`), to be the second disk of an image.
+- Also in the settings: the colour (amber, green, or the white of a VT100), the port and its speed, and writing the board's flash.
 
 Keys go to NitrOS-9 as they are: Ctrl-E stops a program (Ctrl-C too, but BASIC09 ignores it). Ctrl-S and Ctrl-Q do not hold the output, as the console's descriptor has flow control off.
 

@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod engine;
 mod flashui;
+mod look;
 
 use chrono::{Datelike, Timelike};
 use eframe::egui::{self, vec2, Color32, Key, RichText};
@@ -11,11 +12,28 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
-use tn20k::rbf::{boot_word, is_fuzix_disk, from_os9_text, looks_like_text, make_name, new_disk, to_os9_text, Entry, Volume, FILE_ATTR};
+use tn20k::rbf::{boot_words, is_fuzix_disk, from_os9_text, looks_like_text, make_name, new_disk, to_os9_text, Entry, Volume, FILE_ATTR};
 
 const AMBER: Color32 = Color32::from_rgb(0xff, 0xb0, 0x00);
 const BRIGHT: Color32 = Color32::from_rgb(0xff, 0xe0, 0x90);
 const SCREEN: [usize; 2] = [720, 400];
+
+/// The phosphor of the terminal's tube.
+struct Phosphor {
+    /// as stored, and for --color
+    key: &'static str,
+    name: &'static str,
+    normal: Color32,
+    bold: Color32,
+}
+
+/// The first is the HDMI console's.
+const PHOSPHORS: [Phosphor; 3] = [
+    Phosphor { key: "amber", name: "Amber", normal: AMBER, bold: BRIGHT },
+    Phosphor { key: "green", name: "Green", normal: Color32::from_rgb(0x33, 0xff, 0x33), bold: Color32::from_rgb(0xc0, 0xff, 0xb8) },
+    // P4, a white with some blue
+    Phosphor { key: "white", name: "White, as the VT100", normal: Color32::from_rgb(0xc8, 0xd2, 0xe6), bold: Color32::WHITE },
+];
 
 /// egui's own fonts have no Japanese, which file names may have; take the system's.
 fn fonts(ctx: &egui::Context) {
@@ -25,20 +43,26 @@ fn fonts(ctx: &egui::Context) {
         format!("{windir}\\Fonts\\YuGothM.ttc"),
         format!("{windir}\\Fonts\\meiryo.ttc"),
         format!("{windir}\\Fonts\\msgothic.ttc"),
+        "/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc".into(),
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc".into(),
         "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc".into(),
         format!("{home}/.local/share/fonts/NotoSansCJKjp-Regular.otf"),
         std::env::var("TN20K_FONT").unwrap_or_default(),
     ];
-    let font = paths.iter().rev().find_map(|p| std::fs::read(p).ok());
-    if let Some(f) = font {
-        let mut d = egui::FontDefinitions::default();
+    let read = |p: &String| std::fs::read(p).ok();
+    let mut d = egui::FontDefinitions::default();
+    let own = ["/System/Library/Fonts/SFNS.ttf".into(), format!("{windir}\\Fonts\\segoeui.ttf")];
+    if let Some(f) = own.iter().find_map(read) {
+        d.font_data.insert("own".into(), egui::FontData::from_owned(f).into());
+        d.families.get_mut(&egui::FontFamily::Proportional).unwrap().insert(0, "own".into());
+    }
+    if let Some(f) = paths.iter().rev().find_map(read) {
         d.font_data.insert("system".into(), egui::FontData::from_owned(f).into());
         for family in d.families.values_mut() {
             family.push("system".into());
         }
-        ctx.set_fonts(d);
     }
+    ctx.set_fonts(d);
 }
 
 /// The HDMI console's font.
@@ -48,14 +72,14 @@ fn font() -> &'static [u8] {
 }
 
 /// The screen as common/term80x25.v draws it: cells of 9 x 16.
-fn draw(s: &vt100::Screen, cursor: bool) -> egui::ColorImage {
+fn draw(s: &vt100::Screen, cursor: bool, tube: &Phosphor) -> egui::ColorImage {
     let mut px = vec![Color32::BLACK; SCREEN[0] * SCREEN[1]];
     let at = s.cursor_position();
     for row in 0..25u16 {
         for col in 0..80u16 {
             let Some(cell) = s.cell(row, col) else { continue };
             let c = code(cell.contents().chars().next());
-            let color = if cell.bold() { BRIGHT } else { AMBER };
+            let color = if cell.bold() { tube.bold } else { tube.normal };
             let flip = cell.inverse() ^ (cursor && !s.hide_cursor() && at == (row, col));
             for y in 0..16 {
                 let bits = font().get(usize::from(c) * 16 + y).copied().unwrap_or(0);
@@ -159,6 +183,9 @@ struct Item {
     keep: bool,
     about: String,
     bootable: bool,
+    /// What starts its systems, and the one chosen if there are two.
+    systems: Vec<&'static str>,
+    word: Option<String>,
     /// For FUZIX, not NitrOS-9.
     fuzix: bool,
     /// Can be another image's second disk.
@@ -169,17 +196,18 @@ struct Item {
 
 impl Item {
     fn new(path: String, keep: bool) -> Item {
-        let mut i = Item { path, keep, about: String::new(), bootable: false, fuzix: false, data: false, second: None };
+        let mut i = Item { path, keep, about: String::new(), bootable: false, systems: vec![], word: None, fuzix: false, data: false, second: None };
         i.look();
         i
     }
 
     fn look(&mut self) {
         let volume = Volume::open(&self.path);
+        self.systems = boot_words(&self.path).unwrap_or_default();
         self.data = volume.is_ok();
         self.fuzix = false;
         if volume.is_err() {
-            let boots = boot_word(&self.path).is_ok_and(|w| w.is_some());
+            let boots = !self.systems.is_empty();
             let data = std::fs::File::open(&self.path).and_then(|mut f| is_fuzix_disk(&mut f)).unwrap_or(false);
             if boots || data {
                 (self.bootable, self.data, self.fuzix) = (boots, data, true);
@@ -188,6 +216,9 @@ impl Item {
             }
         }
         (self.about, self.bootable) = match volume {
+            Ok(v) if self.systems.len() > 1 => (format!("{} and FUZIX", v.name()), true),
+            // FUZIX beside a NitrOS-9 disk that does not boot
+            Ok(v) if !v.bootable() && !self.systems.is_empty() => (format!("FUZIX  boots; {}", v.name()), true),
             Ok(v) => (format!("{}  {}", v.name(), if v.bootable() { "boots" } else { "data only" }), v.bootable()),
             Err(e) if e.kind() == std::io::ErrorKind::InvalidData => ("not a disk for NitrOS-9 or FUZIX".into(), false),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => ("the file is not there: Remove it, or Add it where it is".into(), false),
@@ -197,6 +228,26 @@ impl Item {
 
     fn name(&self) -> String {
         file_name(Path::new(&self.path))
+    }
+
+    /// The same with what it starts, for the list.
+    fn title(&self, word: Option<&str>) -> String {
+        format!("{} — {}", word.map_or("data only", system), self.name())
+    }
+
+    /// What starts the image: the system chosen, else its first.
+    fn boot(&self) -> &'static str {
+        let chosen = self.systems.iter().find(|s| self.word.as_deref() == Some(**s));
+        chosen.or(self.systems.first()).copied().unwrap_or("NITROS9")
+    }
+}
+
+/// What a word at the CamelForth prompt starts.
+fn system(word: &str) -> &'static str {
+    match word {
+        "NITROS9" => "NitrOS-9",
+        "FUZIX" => "FUZIX",
+        _ => "CamelForth",
     }
 }
 
@@ -251,10 +302,16 @@ enum Ask {
 }
 
 #[derive(PartialEq, Clone, Copy)]
-enum Tab {
-    Screen,
+enum Over {
+    /// Only the terminal.
+    Nothing,
+    Settings,
     Files,
 }
+
+/// What can be started from an SD card, whose systems cannot be seen from
+/// here. Nothing typed: CamelForth stays.
+const WORDS: [&str; 3] = ["NITROS9", "FUZIX", ""];
 
 /// The open directory of the chosen image.
 #[derive(Default)]
@@ -312,9 +369,15 @@ struct Options {
     start: bool,
     discard: bool,
     files: bool,
+    settings: bool,
+    clock: bool,
     flash: bool,
     port: Option<String>,
     ice_port: u16,
+    /// NITROS9 or FUZIX, for an image with both.
+    boot: Option<String>,
+    /// The key of one of PHOSPHORS.
+    color: Option<String>,
     typed: Option<String>,
     screenshot: Option<PathBuf>,
     after: f32,
@@ -324,12 +387,20 @@ struct App {
     engine: Engine,
     items: Vec<Item>,
     chosen: Option<usize>,
-    tab: Tab,
+    /// The machine has the SD card in the board, not one of the images.
+    card: bool,
+    /// What the machine started from, for the bar, and whether what it writes is kept.
+    running: (String, bool),
+    /// Typed at the CamelForth prompt with the card: one of WORDS.
+    word: &'static str,
+    /// The dialog over the terminal.
+    over: Over,
     browser: Browser,
     port: Option<String>,
     ports: Vec<String>,
     slow: bool,
-    set_clock: bool,
+    /// Answer the questions for the date and time at a boot.
+    clock: bool,
     text_ends: bool,
     ask: Option<Ask>,
     flash: Option<flashui::Dialog>,
@@ -338,11 +409,16 @@ struct App {
     /// Images changed here since the machine last booted: it must not go on
     /// with what it remembers of them.
     stale: BTreeSet<String>,
-    /// The image the machine booted from, and its second disk.
-    booted: Option<(String, Option<String>)>,
+    /// The image the machine booted from, its second disk, and whether what
+    /// it wrote was saved.
+    booted: Option<(String, Option<String>, bool)>,
     texture: Option<egui::TextureHandle>,
-    texture_of: (u64, bool),
+    texture_of: (u64, bool, usize),
+    /// Of PHOSPHORS.
+    tube: usize,
     shot: Option<(Instant, PathBuf)>,
+    /// Started for a screenshot: the user's settings stay as they are.
+    for_shot: bool,
     typed: Option<(Instant, String)>,
 }
 
@@ -350,12 +426,7 @@ impl App {
     fn new(cc: &eframe::CreationContext<'_>, o: Options) -> App {
         fonts(&cc.egui_ctx);
         cc.egui_ctx.set_theme(egui::Theme::Dark);
-        cc.egui_ctx.all_styles_mut(|s| {
-            s.spacing.button_padding = vec2(10.0, 5.0);
-            s.spacing.item_spacing = vec2(8.0, 7.0);
-            s.visuals.selection.bg_fill = Color32::from_rgb(0x6b, 0x4a, 0x00);
-            s.visuals.selection.stroke.color = BRIGHT;
-        });
+        cc.egui_ctx.all_styles_mut(look::style);
         let stored = |k: &str| cc.storage.and_then(|s| s.get_string(k));
         let (mut items, moved) = if o.screenshot.is_some() {
             Default::default()
@@ -364,8 +435,10 @@ impl App {
             let exe = std::env::current_exe().ok().filter(|_| o.image.is_none());
             restore(&stored("images").unwrap_or_default(), &stored("seconds").unwrap_or_default(), exe.as_deref().and_then(Path::parent))
         };
-        let mut chosen = (!items.is_empty()).then_some(0);
+        let last = stored("chosen").and_then(|p| items.iter().position(|i| i.path == p));
+        let mut chosen = last.or((!items.is_empty()).then_some(0));
         let full = |p: String| std::path::absolute(&p).map_or(p, |a| a.to_string_lossy().into_owned());
+        let card = o.image.is_none() && stored("card").as_deref() == Some("1");
         if let Some(p) = o.image.map(full) {
             let second = o.disk2.map(full);
             items.retain(|i| i.path != p && Some(&i.path) != second.as_ref());
@@ -376,26 +449,43 @@ impl App {
                 items.push(Item::new(s, !o.discard));
             }
         }
+        // also for an image named on the command line
+        for (word, path) in stored("systems").iter().flat_map(|s| s.lines()).filter_map(|l| l.split_once('|')) {
+            items.iter_mut().filter(|i| i.path == path).for_each(|i| i.word = Some(word.into()));
+        }
+        if let (Some(w), Some(i)) = (o.boot, chosen) {
+            items[i].word = Some(w);
+        }
+        let color = o.color.or_else(|| stored("color"));
+        let tube = PHOSPHORS.iter().position(|p| color.as_deref() == Some(p.key)).unwrap_or(0);
+        let word = stored("word").and_then(|w| WORDS.into_iter().find(|x| *x == w)).unwrap_or(WORDS[0]);
+        let nothing = !o.start && !card && !chosen.is_some_and(|i| items[i].bootable);
+        let over = if o.files { Over::Files } else if o.settings || nothing { Over::Settings } else { Over::Nothing };
         let ctx = cc.egui_ctx.clone();
         let mut app = App {
             engine: Engine::new(o.ice_port, move || ctx.request_repaint()),
             items,
             chosen,
-            tab: if o.files { Tab::Files } else { Tab::Screen },
+            card,
+            running: Default::default(),
+            word,
+            over,
             browser: Browser::default(),
             port: o.port,
             ports: Vec::new(),
             slow: stored("slow").as_deref() == Some("1"),
-            set_clock: stored("clock").as_deref() != Some("0"),
+            clock: o.clock || stored("clock").as_deref() == Some("1"),
             text_ends: true,
             ask: None,
             flash: o.flash.then(|| flashui::Dialog::new(flashui::Board::default())),
             board: flashui::Board::default(),
-            message: (!moved.is_empty()).then(|| (true, format!("Not where it was, so the one beside this program is in the list now: {}", moved.join(", ")))),
+            message: (!moved.is_empty()).then(|| (true, format!("{}: {}", "Not where it was, so the one beside this program is in the list now", moved.join(", ")))),
             stale: BTreeSet::new(),
             booted: None,
             texture: None,
-            texture_of: (u64::MAX, false),
+            texture_of: (u64::MAX, false, 0),
+            tube,
+            for_shot: o.screenshot.is_some(),
             shot: o.screenshot.map(|p| (Instant::now() + Duration::from_secs_f32(o.after), p)),
             typed: o.typed.map(|s| (Instant::now() + Duration::from_secs_f32(o.after / 2.0), s)),
         };
@@ -406,14 +496,52 @@ impl App {
         app
     }
 
+    /// The images whose files can be seen: those of NitrOS-9.
+    fn volumes(&self) -> impl Iterator<Item = &Item> {
+        self.items.iter().filter(|i| i.data && !i.fuzix)
+    }
+
+    /// Stays with the image it has, if that is still there; else the chosen one.
     fn open_browser(&mut self) {
-        let path = self.chosen.map(|i| self.items[i].path.clone()).unwrap_or_default();
-        if path != self.browser.path {
-            self.browser = Browser { path, ..Browser::default() };
-            if !self.browser.path.is_empty() {
-                self.browser.load();
-            }
+        let has = |p: &str| self.volumes().any(|i| i.path == p);
+        if has(&self.browser.path) {
+            return;
         }
+        let chosen = self.chosen.map(|i| self.items[i].path.clone()).filter(|p| has(p));
+        let path = chosen.or_else(|| Some(self.volumes().next()?.path.clone())).unwrap_or_default();
+        self.browse(path);
+    }
+
+    fn browse(&mut self, path: String) {
+        self.browser = Browser { path, ..Browser::default() };
+        if !self.browser.path.is_empty() {
+            self.browser.load();
+        }
+    }
+
+    /// Start from this image and system next time.
+    fn choose(&mut self, i: usize, word: &str) {
+        self.card = false;
+        self.chosen = Some(i);
+        self.items[i].word = Some(word.into());
+    }
+
+    /// Its second disk, if that is one for the system chosen.
+    fn second(&self, i: &Item) -> Option<String> {
+        let p = i.second.as_ref()?;
+        let fits = |o: &&Item| o.path == *p && o.fuzix == (i.boot() == "FUZIX");
+        self.items.iter().find(fits).map(|o| o.path.clone())
+    }
+
+    fn remove(&mut self, i: usize) {
+        let gone = self.items.remove(i).path;
+        self.items.iter_mut().filter(|i| i.second.as_ref() == Some(&gone)).for_each(|i| i.second = None);
+        self.chosen = match self.chosen {
+            Some(c) if c > i => Some(c - 1),
+            Some(c) if c == i => self.items.iter().position(|i| i.bootable),
+            c => c,
+        };
+        self.open_browser();
     }
 
     fn say(&mut self, r: Result<String, String>) {
@@ -423,33 +551,49 @@ impl App {
         });
     }
 
+    /// What Boot starts.
+    fn next(&self) -> String {
+        match self.chosen.and_then(|i| self.items.get(i)) {
+            _ if self.card => format!("{} — SD card", system(self.word)),
+            Some(i) => i.title(i.bootable.then(|| i.boot())),
+            None => "nothing chosen".into(),
+        }
+    }
+
+    fn can_boot(&self) -> bool {
+        self.card || self.chosen.is_some_and(|i| self.items[i].bootable)
+    }
+
     /// What the machine remembers of the disks still holds.
     fn can_go_on(&self, i: &Item) -> bool {
-        let good = |p: &String| !self.stale.contains(p) && self.items.iter().any(|i| i.path == *p && i.keep);
-        self.booted.as_ref().is_some_and(|(p, second)| *p == i.path && *second == i.second) && good(&i.path) && i.second.as_ref().is_none_or(good)
+        let good = |p: &String| !self.stale.contains(p) && self.items.iter().any(|i| i.path == *p);
+        i.keep && self.booted.as_ref().is_some_and(|(p, second, kept)| *kept && *p == i.path && *second == self.second(i)) && good(&i.path) && self.second(i).as_ref().is_none_or(good)
     }
 
     fn start(&mut self, reset: bool) {
-        let Some(i) = self.chosen else { return };
-        let item = &self.items[i];
+        let baud = if self.slow { 115_200 } else { 921_600 };
+        let (port, booted);
+        let start = if self.card {
+            (port, booted) = (self.port.clone(), None);
+            self.running = (self.next(), true);
+            Start { port, path: None, word: self.word.into(), clock: self.clock && !self.word.is_empty(), keep: false, second: None, baud, reset }
+        } else {
+            let Some(i) = self.chosen else { return };
+            let i = &self.items[i];
+            (port, booted) = (self.port.clone(), Some((i.path.clone(), self.second(i), i.keep)));
+            self.running = (self.next(), i.keep);
+            Start { port, path: Some(i.path.clone()), word: i.boot().into(), clock: self.clock, keep: i.keep, second: self.second(i).map(|p| (p, i.keep)), baud, reset }
+        };
         self.message = None;
         if reset {
             self.stale.clear();
-            self.booted = Some((item.path.clone(), item.second.clone()));
+            self.booted = booted;
         }
-        self.engine.send(Cmd::Start(Start {
-            port: self.port.clone(),
-            path: item.path.clone(),
-            keep: item.keep,
-            second: item.second.clone().map(|p| {
-                let keep = self.items.iter().find(|i| i.path == p).is_some_and(|i| i.keep);
-                (p, keep)
-            }),
-            baud: if self.slow { 115_200 } else { 921_600 },
-            reset,
-            set_clock: self.set_clock,
-        }));
-        self.tab = Tab::Screen;
+        if self.engine.shared().state != State::Idle {
+            self.engine.send(Cmd::Stop); // the engine then takes the next one
+        }
+        self.engine.send(Cmd::Start(start));
+        self.over = Over::Nothing;
     }
 
     fn add(&mut self, paths: Vec<PathBuf>) {
@@ -459,7 +603,16 @@ impl App {
                 self.items.push(Item::new(p, true));
                 self.items.len() - 1
             });
-            self.chosen = Some(at);
+            let (name, item) = (self.items[at].name(), &self.items[at]);
+            if item.bootable {
+                self.choose(at, item.boot());
+            } else if item.data {
+                self.say(Ok(format!("{name}: {}", "a disk with data only. Choose it as the second disk of an image.")));
+            } else {
+                let e = format!("{name}: {}", item.about);
+                self.items.pop();
+                self.say(Err(e));
+            }
         }
         self.open_browser();
     }
@@ -486,34 +639,9 @@ impl App {
                 self.stale.insert(p.clone());
                 self.items.retain(|i| i.path != p);
                 self.browser = Browser::default();
+                self.chosen = self.chosen.filter(|i| *i < self.items.len());
                 self.add(vec![to]);
-                self.say(Ok("An empty NitrOS-9 disk of 4 MB. Choose it as the second disk of the image you boot: it is /d1 there.".into()));
-            }
-            Err(e) => self.say(Err(format!("{}: {e}", to.display()))),
-        }
-    }
-
-    fn copy_image(&mut self) {
-        let Some(i) = self.chosen else { return };
-        let from = PathBuf::from(&self.items[i].path);
-        let stem = from.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-        let ext = from.extension().map_or_else(|| "img".into(), |s| s.to_string_lossy().into_owned());
-        let mut d = rfd::FileDialog::new().set_file_name(format!("{stem}-copy.{ext}"));
-        if let Some(p) = from.parent() {
-            d = d.set_directory(p);
-        }
-        let Some(to) = d.save_file() else { return };
-        if self.busy().iter().any(|p| Path::new(p) == to) || to == from {
-            return self.say(Err("cannot write over the image in use or the original".into()));
-        }
-        match std::fs::copy(&from, &to) {
-            Ok(_) => {
-                self.say(Ok(format!("{}: {}", "copied to", to.display())));
-                let p = to.to_string_lossy().into_owned();
-                self.stale.insert(p.clone());
-                self.items.retain(|i| i.path != p);
-                self.browser = Browser::default();
-                self.add(vec![to]);
+                self.say(Ok("An empty NitrOS-9 disk of 4 MB. Choose it as the second disk of a NitrOS-9 image: it is /d1 there.".into()));
             }
             Err(e) => self.say(Err(format!("{}: {e}", to.display()))),
         }
@@ -585,9 +713,8 @@ impl App {
             self.stale.insert(self.browser.path.clone());
         }
         self.say(r.map(|()| done));
-        if let Some(i) = self.chosen {
-            self.items[i].look();
-        }
+        let path = &self.browser.path;
+        self.items.iter_mut().filter(|i| i.path == *path).for_each(Item::look);
     }
 
     fn question(&mut self, ctx: &egui::Context) {
@@ -645,150 +772,240 @@ impl App {
 
     // the window's parts
 
-    fn library(&mut self, ui: &mut egui::Ui, state: State, busy: &[String]) {
-        ui.add_space(6.0);
-        ui.heading("Images");
-        let mut choose = None;
-        egui::ScrollArea::vertical().max_height((ui.available_height() - 285.0).max(120.0)).show(ui, |ui| {
-            if self.items.is_empty() {
-                ui.label("Add a NitrOS-9 or FUZIX image (.img / .dsk), or drop the file here.");
-            }
-            for (i, item) in self.items.iter().enumerate() {
-                let running = busy.contains(&item.path);
-                let mut job = egui::text::LayoutJob::default();
-                let style = ui.style();
-                let mark = if running { "> " } else { "" };
-                let name_color = if running { AMBER } else { style.visuals.strong_text_color() };
-                job.append(&format!("{mark}{}\n", item.name()), 0.0, egui::TextFormat::simple(egui::FontId::proportional(14.0), name_color));
-                job.append(&item.about, 0.0, egui::TextFormat::simple(egui::FontId::proportional(11.5), style.visuals.text_color()));
-                job.wrap.max_width = ui.available_width() - 20.0;
-                let b = egui::Button::selectable(self.chosen == Some(i), job).min_size(vec2(ui.available_width(), 0.0));
-                if ui.add(b).on_hover_text(&item.path).clicked() {
-                    choose = Some(i);
+    /// The disk and the system that Boot starts.
+    fn disks(&mut self, ui: &mut egui::Ui, busy: &[String]) {
+        let mut files = None;
+        let mut remove = None;
+        for (i, item) in self.items.iter().enumerate() {
+            let used = busy.contains(&item.path);
+            let on = !self.card && self.chosen == Some(i);
+            let r = look::row(ui, &item.name(), &item.about, on, item.bootable, |ui| {
+                if look::small(ui, "×", !used).on_hover_text("Take it off this list; the file stays").clicked() {
+                    remove = Some(i);
                 }
+                if item.data && !item.fuzix && look::small(ui, "Files…", true).on_hover_text("Copy files between its NitrOS-9 disk and the computer").clicked() {
+                    files = Some(i);
+                }
+            });
+            if r.on_hover_text(&item.path).clicked() {
+                (self.card, self.chosen) = (false, Some(i));
             }
-        });
-        if let Some(i) = choose {
-            self.chosen = Some(i);
-            self.open_browser();
         }
-        ui.separator();
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Add…").clicked() {
+        if look::row(ui, "SD card", "in the board's slot", self.card, true, |_| {}).clicked() {
+            self.card = true;
+        }
+        ui.horizontal(|ui| {
+            if ui.button("Add an image…").on_hover_text("NitrOS-9 or FUZIX, .img or .dsk; or drop the file on this window").clicked() {
                 if let Some(p) = rfd::FileDialog::new().add_filter("Disk images", &["img", "dsk", "os9"]).add_filter("*", &["*"]).pick_files() {
                     self.add(p);
                 }
             }
-            if ui.button("New…").on_hover_text("An empty NitrOS-9 disk of 4 MB, for your files").clicked() {
+            if ui.button("New data disk…").on_hover_text("An empty disk of 4 MB for NitrOS-9, to be the second disk of an image").clicked() {
                 self.new_disk();
             }
-            let Some(i) = self.chosen else { return };
-            let used = busy.contains(&self.items[i].path);
-            if ui.add_enabled(!used, egui::Button::new("Copy…")).clicked() {
-                self.copy_image();
-            }
-            let r = ui.add_enabled(!used, egui::Button::new("Remove"));
-            if r.on_hover_text("The file stays").clicked() {
-                let gone = self.items.remove(i).path;
-                self.items.iter_mut().filter(|i| i.second.as_ref() == Some(&gone)).for_each(|i| i.second = None);
-                self.chosen = (!self.items.is_empty()).then(|| i.min(self.items.len() - 1));
-                self.open_browser();
-            }
         });
-        if let Some(item) = self.chosen.and_then(|i| self.items.get_mut(i)) {
-            let used = busy.contains(&item.path);
-            ui.add_enabled(!used, egui::Checkbox::new(&mut item.keep, "Keep what the OS writes"))
-                .on_hover_text("If not, what the OS writes is lost at the end");
+        if let Some(i) = files {
+            self.browse(self.items[i].path.clone());
+            self.over = Over::Files;
         }
-        if let Some(i) = self.chosen.filter(|i| self.items[*i].bootable) {
-            let me = &self.items[i];
-            let fit: Vec<(String, String)> = self.items.iter().filter(|o| o.path != me.path && o.data && o.fuzix == me.fuzix).map(|o| (o.path.clone(), o.name())).collect();
-            let place = if me.fuzix { "/usr/games" } else { "/d1" };
-            let used = busy.contains(&me.path);
-            let second = &mut self.items[i].second;
-            let shown = second.as_ref().map_or("none".into(), |p| file_name(Path::new(p)));
-            ui.add_enabled_ui(!used, |ui| {
-                ui.horizontal(|ui| {
-                    let label = ui.label("Second disk");
-                    let r = egui::ComboBox::from_id_salt("second").width(150.0).truncate().selected_text(shown).show_ui(ui, |ui| {
-                        ui.selectable_value(second, None, "none");
-                        for (p, n) in fit {
-                            ui.selectable_value(second, Some(p), n);
-                        }
-                    });
-                    r.response.labelled_by(label.id).on_hover_text(format!("One of the images above; {place} in the OS"));
-                });
-            });
-        }
-        ui.separator();
-        ui.add_enabled_ui(state == State::Idle, |ui| {
-            ui.horizontal(|ui| {
-                let label = ui.label("Port");
-                let auto = "find the board";
-                let r = egui::ComboBox::from_id_salt("port").selected_text(self.port.as_deref().unwrap_or(auto)).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.port, None, auto);
-                    for p in &self.ports {
-                        ui.selectable_value(&mut self.port, Some(p.clone()), p);
-                    }
-                });
-                if r.response.labelled_by(label.id).clicked() {
-                    self.ports = tn20k::link::ports();
-                }
-            });
-            ui.checkbox(&mut self.set_clock, "Answer the questions for the time");
-            ui.checkbox(&mut self.slow, "Slow line (115200)");
-            if ui.button("Board flash…").on_hover_text("Write the FPGA's design to the board").clicked() {
-                self.flash = Some(flashui::Dialog::new(self.board));
-            }
-        });
-        if let Err(e) = &self.engine.shared().ice {
-            ui.weak(format!("ICE: {e}"));
+        if let Some(i) = remove {
+            self.remove(i);
         }
     }
 
-    fn controls(&mut self, ui: &mut egui::Ui, state: State) {
-        ui.add_space(4.0);
+    fn system(&mut self, ui: &mut egui::Ui) {
+        let item = self.chosen.filter(|_| !self.card).and_then(|i| self.items.get(i));
+        let has = |w: &str| self.card || item.is_some_and(|i| i.systems.contains(&w));
+        let now = if self.card { self.word } else { item.filter(|i| i.bootable).map_or("-", Item::boot) };
+        // without an image's help the card may also have neither
+        let words = &WORDS[..if self.card { 3 } else { 2 }];
+        let all: Vec<_> = words.iter().map(|w| (if w.is_empty() { "CamelForth only" } else { system(w) }, has(w), now == *w)).collect();
+        if let Some(n) = look::segments(ui, &all) {
+            match self.chosen {
+                _ if self.card => self.word = WORDS[n],
+                Some(i) => self.choose(i, WORDS[n]),
+                None => {}
+            }
+        }
+        if self.card {
+            ui.weak("Choose the one that is on the card.");
+        }
+        let image = self.chosen.filter(|i| !self.card && self.items[*i].bootable);
         ui.horizontal(|ui| {
-            if state == State::Idle {
-                let item = self.chosen.and_then(|i| self.items.get(i));
-                let boots = item.is_some_and(|i| i.bootable);
-                let again = item.is_some_and(|i| self.can_go_on(i));
-                let b = egui::Button::new(RichText::new("Boot").color(Color32::BLACK).strong()).fill(AMBER);
-                if ui.add_enabled(boots, b).clicked() {
-                    self.start(true);
-                }
-                if again && ui.button("Go on").on_hover_text("Without a reset, from where it stopped").clicked() {
-                    self.start(false);
-                }
-            } else {
-                let on = state == State::Running;
-                if ui.add_enabled(on, egui::Button::new("Stop")).clicked() {
-                    self.engine.send(Cmd::Stop);
-                }
-                if ui.add_enabled(on, egui::Button::new("Reset")).clicked() {
-                    self.engine.send(Cmd::Reset);
-                }
+            if let Some(i) = image {
+                ui.checkbox(&mut self.items[i].keep, "Save what the OS writes in the image").on_hover_text("If not, it is lost when the machine stops");
+                ui.add_space(12.0);
             }
-            ui.separator();
-            ui.selectable_value(&mut self.tab, Tab::Screen, "Screen");
-            if ui.selectable_value(&mut self.tab, Tab::Files, "Files").clicked() && !self.browser.path.is_empty() {
-                self.browser.load();
+            if image.is_some() || self.card && !self.word.is_empty() {
+                ui.checkbox(&mut self.clock, "Fill in the date and time").on_hover_text("Answers the system's questions at a boot with this computer's time");
             }
-            let s = self.engine.shared();
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match state {
-                State::Idle => {
-                    ui.weak("stopped");
+        });
+        let Some(i) = image else { return };
+        let me = &self.items[i];
+        let fuzix = me.boot() == "FUZIX";
+        let fit: Vec<(String, String)> = self.items.iter().filter(|o| o.path != me.path && o.data && o.fuzix == fuzix).map(|o| (o.path.clone(), o.name())).collect();
+        if fit.is_empty() {
+            return;
+        }
+        let shown = self.second(me).map_or("none".into(), |p| file_name(Path::new(&p)));
+        let second = &mut self.items[i].second;
+        ui.horizontal(|ui| {
+            let label = ui.label("Second disk");
+            let r = egui::ComboBox::from_id_salt("second").width(220.0).truncate().selected_text(shown).show_ui(ui, |ui| {
+                ui.selectable_value(second, None, "none");
+                for (p, n) in fit {
+                    ui.selectable_value(second, Some(p), n);
                 }
-                State::Connecting => {
-                    ui.weak("connecting…");
-                    ui.spinner();
-                }
-                State::Running => {
-                    ui.weak(format!("{}   {} {}   {} {}", s.line, "read", s.reads, "written", s.writes));
+            });
+            r.response.labelled_by(label.id);
+            ui.weak(if fuzix { "/usr/games in FUZIX" } else { "/d1 in NitrOS-9" });
+        });
+    }
+
+    fn settings(&mut self, ui: &mut egui::Ui, state: State, busy: &[String]) {
+        let idle = state == State::Idle;
+        look::section(ui, "Boot from", |ui| self.disks(ui, busy));
+        look::section(ui, "System", |ui| self.system(ui));
+        look::section(ui, "Terminal colour", |ui| {
+            ui.horizontal(|ui| {
+                for (i, p) in PHOSPHORS.iter().enumerate() {
+                    ui.radio_value(&mut self.tube, i, RichText::new(p.name).color(p.normal));
                 }
             });
         });
-        ui.add_space(4.0);
+        look::section(ui, "Board", |ui| {
+            if !idle {
+                ui.colored_label(AMBER, "The machine is running. Stop it to change these.");
+            }
+            ui.add_enabled_ui(idle, |ui| {
+                ui.horizontal(|ui| {
+                    let label = ui.label("Port");
+                    let auto = "find the board";
+                    let r = egui::ComboBox::from_id_salt("port").width(260.0).selected_text(self.port.as_deref().unwrap_or(auto)).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.port, None, auto);
+                        for p in &self.ports {
+                            ui.selectable_value(&mut self.port, Some(p.clone()), p);
+                        }
+                    });
+                    if r.response.labelled_by(label.id).clicked() {
+                        self.ports = tn20k::link::ports();
+                    }
+                    ui.checkbox(&mut self.slow, "Slow (115200)").on_hover_text("If the fast line fails");
+                });
+                ui.horizontal(|ui| {
+                    if ui.button("Write the board's flash…").clicked() {
+                        self.flash = Some(flashui::Dialog::new(self.board));
+                        self.over = Over::Nothing;
+                    }
+                    ui.weak("Once, to make the board the 6809 machine");
+                });
+            });
+            let s = self.engine.shared();
+            if state == State::Running {
+                ui.weak(format!("{}   read {}   written {}", s.line, s.reads, s.writes));
+            }
+            if let Err(e) = &s.ice {
+                ui.weak(format!("ICE: {e}"));
+            }
+        });
+    }
+
+    /// The settings or the files, over the terminal.
+    fn dialog(&mut self, ctx: &egui::Context, state: State, busy: &[String]) {
+        let (over, width) = match self.over {
+            Over::Nothing => return,
+            Over::Settings => (Over::Settings, 580.0),
+            Over::Files => (Over::Files, 700.0),
+        };
+        let room = ctx.content_rect().size() - vec2(60.0, 60.0);
+        let r = egui::Modal::new(egui::Id::unique(("over", over == Over::Files))).show(ctx, |ui| {
+            ui.set_width(room.x.min(width));
+            let mut close = false;
+            ui.horizontal(|ui| {
+                ui.heading(match over {
+                    Over::Files => format!("Files in {}", file_name(Path::new(&self.browser.path))),
+                    _ => "Settings".into(),
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| close = ui.button("Close").clicked());
+            });
+            ui.separator();
+            if over == Over::Files {
+                let size = vec2(ui.available_width(), room.y.min(480.0) - 60.0);
+                ui.allocate_ui_with_layout(size, egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.set_min_size(size);
+                    self.files(ui, busy);
+                });
+            } else {
+                egui::ScrollArea::vertical().max_height(room.y - 60.0).min_scrolled_height(room.y - 60.0).show(ui, |ui| {
+                    self.settings(ui, state, busy);
+                    ui.add_space(4.0);
+                });
+            }
+            self.notice(ui);
+            close
+        });
+        // a question above it is closed first
+        if r.inner || r.should_close() && self.ask.is_none() {
+            self.over = Over::Nothing;
+        }
+    }
+
+    fn notice(&mut self, ui: &mut egui::Ui) {
+        let Some((good, m)) = self.message.clone() else { return };
+        ui.horizontal(|ui| {
+            if ui.button("×").clicked() {
+                self.message = None;
+            }
+            let c = if good { ui.visuals().text_color() } else { Color32::from_rgb(0xff, 0x80, 0x70) };
+            ui.add(egui::Label::new(RichText::new(m).color(c)).wrap());
+        });
+    }
+
+    fn controls(&mut self, ui: &mut egui::Ui, state: State) {
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            let (idle, on) = (state == State::Idle, state == State::Running);
+            let next = self.next();
+            // also while it runs, for another system
+            if look::tool(ui, look::Icon::Play, "Boot", state != State::Connecting && self.can_boot(), idle).on_hover_text(format!("Start {next}")).clicked() {
+                self.start(true);
+            }
+            if look::tool(ui, look::Icon::Again, "Reset", on, false).clicked() {
+                self.engine.send(Cmd::Reset);
+            }
+            if look::tool(ui, look::Icon::Stop, "Stop", on, false).clicked() {
+                self.engine.send(Cmd::Stop);
+            }
+            if idle && !self.card && self.chosen.is_some_and(|i| self.can_go_on(&self.items[i])) && ui.button("Go on").on_hover_text("Without a reset, from where it stopped").clicked() {
+                self.start(false);
+            }
+            // with its card the machine runs without this program
+            if idle && self.card && ui.button("Connect only").on_hover_text("To a machine that runs already, without a reset").clicked() {
+                self.start(false);
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if look::cog(ui, self.over == Over::Settings).on_hover_text("Settings: disk, system, colour, board").clicked() {
+                    self.over = Over::Settings;
+                }
+                if !idle && !self.running.1 {
+                    ui.colored_label(AMBER, "not saved").on_hover_text("What the OS writes is lost at Stop. The settings have a switch for this.");
+                }
+                if state == State::Connecting {
+                    ui.weak("connecting…");
+                    ui.spinner();
+                }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.add_space(8.0);
+                    let text = match () {
+                        _ if idle => next,
+                        _ if self.running.0 == next => next,
+                        _ => format!("{}     next Boot: {next}", self.running.0),
+                    };
+                    ui.add(egui::Label::new(RichText::new(text).weak()).truncate());
+                });
+            });
+        });
+        ui.add_space(6.0);
     }
 
     fn screen(&mut self, ui: &mut egui::Ui, state: State) {
@@ -799,12 +1016,16 @@ impl App {
         let k = if k * px >= 1.0 && (k * px).fract() < 0.25 { (k * px).floor() / px } else { k };
         let (area, r) = ui.allocate_exact_size(size, egui::Sense::click());
         ui.painter().rect_filled(area, 0.0, Color32::BLACK);
-        if r.clicked() || ui.memory(|m| m.focused().is_none()) && self.ask.is_none() && self.flash.is_none() {
+        // keys are the machine's only while nothing is over the terminal
+        let free = self.over == Over::Nothing && self.ask.is_none() && self.flash.is_none();
+        if free && (r.clicked() || ui.memory(|m| m.focused().is_none())) {
             r.request_focus();
+        } else if !free && r.has_focus() {
+            r.surrender_focus();
         }
         let filter = egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true };
         ui.memory_mut(|m| m.set_focus_lock_filter(r.id, filter));
-        if r.has_focus() && state == State::Running {
+        if free && r.has_focus() && state == State::Running {
             for (k, slowly) in ui.input(|i| keys_of(&i.events)) {
                 self.engine.send(if slowly { Cmd::Type(k) } else { Cmd::Keys(k) });
             }
@@ -814,9 +1035,9 @@ impl App {
             ui.ctx().request_repaint_after(Duration::from_millis(250));
         }
         let s = self.engine.shared();
-        if self.texture.is_none() || self.texture_of != (s.drawn, blink) {
-            let image = draw(s.term.screen(), blink);
-            self.texture_of = (s.drawn, blink);
+        if self.texture.is_none() || self.texture_of != (s.drawn, blink, self.tube) {
+            let image = draw(s.term.screen(), blink, &PHOSPHORS[self.tube]);
+            self.texture_of = (s.drawn, blink, self.tube);
             match &mut self.texture {
                 Some(x) => x.set(image, egui::TextureOptions::LINEAR),
                 x => *x = Some(ui.ctx().load_texture("screen", image, egui::TextureOptions::LINEAR)),
@@ -828,10 +1049,15 @@ impl App {
             let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
             ui.painter().image(x.id(), at, uv, Color32::WHITE);
         }
+        if state == State::Idle && self.running.0.is_empty() {
+            let what = if self.can_boot() { format!("Press Boot to start {}.\nThe cog has other disks and systems.", self.next()) } else { "Choose a disk with the cog, then press Boot.".into() };
+            ui.painter().text(area.center(), egui::Align2::CENTER_CENTER, what, egui::FontId::proportional(16.0), PHOSPHORS[self.tube].normal);
+        }
     }
 
     fn files(&mut self, ui: &mut egui::Ui, busy: &[String]) {
         if self.browser.path.is_empty() {
+            ui.label("There is no NitrOS-9 image in the list.");
             return;
         }
         let locked = busy.contains(&self.browser.path);
@@ -925,7 +1151,7 @@ impl App {
         let image = |p: &PathBuf| p.extension().is_some_and(|e| ["img", "dsk", "os9"].iter().any(|x| e.eq_ignore_ascii_case(x)));
         if paths.iter().all(image) {
             self.add(paths);
-        } else if self.tab == Tab::Files && !self.browser.path.is_empty() && self.browser.error.is_none() {
+        } else if self.over == Over::Files && !self.browser.path.is_empty() && self.browser.error.is_none() {
             if busy.contains(&self.browser.path) {
                 self.say(Err("The machine uses this image: stop it first.".into()));
             } else {
@@ -948,23 +1174,14 @@ impl eframe::App for App {
         }
         let busy = &busy[..];
         self.dropped(&ctx, busy);
-        egui::Panel::left("library").default_size(270.0).show(ui, |ui| self.library(ui, state, busy));
         egui::Panel::top("controls").show(ui, |ui| self.controls(ui, state));
-        if let Some((good, m)) = self.message.clone() {
-            egui::Panel::bottom("message").show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    if ui.button("×").clicked() {
-                        self.message = None;
-                    }
-                    let c = if good { ui.visuals().text_color() } else { Color32::from_rgb(0xff, 0x80, 0x70) };
-                    ui.add(egui::Label::new(RichText::new(m).color(c)).wrap());
-                });
-            });
+        if self.message.is_some() && self.over == Over::Nothing {
+            egui::Panel::bottom("message").show(ui, |ui| self.notice(ui));
         }
-        egui::CentralPanel::default().show(ui, |ui| match self.tab {
-            Tab::Screen => self.screen(ui, state),
-            Tab::Files => self.files(ui, busy),
+        egui::CentralPanel::default().show(ui, |ui| {
+            self.screen(ui, state);
         });
+        self.dialog(&ctx, state, busy);
         self.question(&ctx);
         if let Some(d) = &mut self.flash {
             // half a design in the flash is of no use: finish first
@@ -994,19 +1211,28 @@ impl eframe::App for App {
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        if self.for_shot {
+            return;
+        }
         let flag = |b: bool| if b { "1" } else { "0" };
         let images: Vec<String> = self.items.iter().map(|i| format!("{}|{}", flag(i.keep), i.path)).collect();
         storage.set_string("images", images.join("\n"));
         let seconds: Vec<String> = self.items.iter().filter_map(|i| Some(format!("{}|{}", i.path, i.second.as_ref()?))).collect();
         storage.set_string("seconds", seconds.join("\n"));
+        let systems: Vec<String> = self.items.iter().filter_map(|i| Some(format!("{}|{}", i.word.as_ref()?, i.path))).collect();
+        storage.set_string("systems", systems.join("\n"));
+        storage.set_string("color", PHOSPHORS[self.tube].key.into());
+        storage.set_string("card", flag(self.card).into());
+        storage.set_string("word", self.word.into());
         storage.set_string("slow", flag(self.slow).into());
-        storage.set_string("clock", flag(self.set_clock).into());
+        storage.set_string("clock", flag(self.clock).into());
+        storage.set_string("chosen", self.chosen.map(|i| self.items[i].path.clone()).unwrap_or_default());
     }
 }
 
 /// tn20k-gui [IMAGE] and, mainly for tests, the options below.
 fn options() -> Result<Options, String> {
-    let mut o = Options { image: None, disk2: None, start: false, discard: false, files: false, flash: false, port: None, ice_port: 6820, typed: None, screenshot: None, after: 10.0 };
+    let mut o = Options { image: None, disk2: None, start: false, discard: false, files: false, settings: false, clock: false, flash: false, port: None, ice_port: 6820, boot: None, color: None, typed: None, screenshot: None, after: 10.0 };
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         let mut value = || args.next().ok_or(format!("{a} needs a value"));
@@ -1014,10 +1240,14 @@ fn options() -> Result<Options, String> {
             "--start" => o.start = true,
             "--discard" => o.discard = true,
             "--files" => o.files = true,
+            "--clock" => o.clock = true,
+            "--settings" => o.settings = true,
             "--flash" => o.flash = true,
             "--disk2" => o.disk2 = Some(value()?),
             "--port" => o.port = Some(value()?),
             "--ice-port" => o.ice_port = value()?.parse().map_err(|_| "--ice-port: a TCP port")?,
+            "--boot" => o.boot = Some(value()?),
+            "--color" => o.color = Some(value().map(|c| c.to_lowercase()).ok().filter(|c| PHOSPHORS.iter().any(|p| p.key == c)).ok_or("--color: amber, green or white")?),
             "--type" => o.typed = Some(value()?),
             "--screenshot" => o.screenshot = Some(value()?.into()), // PPM, then ends
             "--after" => o.after = value()?.parse().map_err(|_| "--after: seconds")?,
@@ -1034,7 +1264,7 @@ fn main() -> eframe::Result {
         std::process::exit(2);
     });
     let native = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([1090.0, 640.0]).with_min_inner_size([760.0, 440.0]),
+        viewport: egui::ViewportBuilder::default().with_inner_size([1100.0, 664.0]).with_min_inner_size([760.0, 440.0]),
         persist_window: o.screenshot.is_none(),
         ..Default::default()
     };
@@ -1046,12 +1276,12 @@ mod tests {
     use super::*;
     use egui_kittest::{kittest::Queryable, Harness};
     use std::io::{Read, Write};
-    use std::sync::mpsc::{channel, Receiver};
+    use std::sync::mpsc::{channel, Receiver, Sender};
     use tn20k::proto::{self, *};
     use tn20k::rbf::blank;
 
     /// Answers like the board does, and hands on what is typed.
-    fn fake_board() -> (String, Receiver<u8>) {
+    fn fake_board(hellos: Option<Sender<u8>>) -> (String, Receiver<u8>) {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let name = format!("tcp:{}", l.local_addr().unwrap());
         let (tx, rx) = channel();
@@ -1061,8 +1291,15 @@ mod tests {
                 while let Ok(n @ 1..) = s.read(&mut buf) {
                     for i in p.feed(&buf[..n]) {
                         let _ = match i {
-                            proto::Item::Text(t) => t.iter().try_for_each(|b| tx.send(*b)).map_err(|_| std::io::ErrorKind::Other.into()),
-                            proto::Item::Frame(C_HELLO, _) => s.write_all(&checked_frame(B_HELLO, &[1, 0, 1, 25])),
+                            proto::Item::Text(t) => {
+                                let sent = t.iter().try_for_each(|b| tx.send(*b)).map_err(|_| std::io::ErrorKind::Other.into());
+                                if t.contains(&b'\r') { sent.and_then(|()| s.write_all(b"Time ? ")) } else { sent }
+                            }
+                            proto::Item::Frame(C_HELLO, d) => s.write_all(&checked_frame(B_HELLO, &[1, 0, 1, 25])).and_then(|()| {
+                                let Some(h) = &hellos else { return Ok(()) };
+                                let _ = h.send(d[0]);
+                                if d[0] & 2 != 0 { s.write_all(b"CamelForth\r\n") } else { Ok(()) }
+                            }),
                             proto::Item::Frame(C_BAUD, d) => s.write_all(&checked_frame(B_BAUD, &d[..2])),
                             _ => Ok(()),
                         };
@@ -1074,7 +1311,7 @@ mod tests {
     }
 
     fn window(image: &Path, port: Option<String>, files: bool) -> Harness<'static, App> {
-        let o = Options { image: Some(image.to_str().unwrap().into()), disk2: None, start: !files, discard: false, files, flash: false, port, ice_port: 0, typed: None, screenshot: None, after: 0.0 };
+        let o = Options { image: Some(image.to_str().unwrap().into()), disk2: None, start: !files, discard: false, files, settings: false, clock: false, flash: false, port, ice_port: 0, boot: None, color: None, typed: None, screenshot: None, after: 0.0 };
         Harness::builder().with_size([1100.0, 640.0]).build_eframe(|cc| App::new(cc, o))
     }
 
@@ -1227,15 +1464,21 @@ mod tests {
         h.state_mut().chosen = Some(0);
         h.run_steps(3);
         assert!(h.state().items[0].bootable);
+        assert_eq!(h.state().chosen, Some(0), "a disk that does not boot was chosen");
+        click(&mut h, "Close");
+        click(&mut h, "Settings");
         h.get_by_label("Second disk").click();
         h.run_steps(3);
         assert!(h.query_by_role_and_label(egui::accesskit::Role::Button, "games.img").is_none(), "offered a disk of the other system");
         h.get_by_role_and_label(egui::accesskit::Role::Button, "data.dsk").click();
         h.run_steps(3);
         assert_eq!(h.state().items[0].second.as_deref(), data.to_str());
-        h.state_mut().booted = Some((h.state().items[0].path.clone(), h.state().items[0].second.clone()));
+        h.state_mut().booted = Some((h.state().items[0].path.clone(), h.state().items[0].second.clone(), true));
         h.state_mut().stale.clear();
         assert!(h.state().can_go_on(&h.state().items[0]));
+        h.state_mut().booted.as_mut().unwrap().2 = false; // what it wrote is gone
+        assert!(!h.state().can_go_on(&h.state().items[0]));
+        h.state_mut().booted.as_mut().unwrap().2 = true;
         h.state_mut().stale.insert(data.to_str().unwrap().into());
         assert!(!h.state().can_go_on(&h.state().items[0]));
         std::fs::remove_dir_all(d).unwrap();
@@ -1246,7 +1489,7 @@ mod tests {
         let d = temp("keys");
         let image = d.join("a.dsk");
         std::fs::write(&image, blank(2880, "TEST")).unwrap();
-        let (port, typed) = fake_board();
+        let (port, typed) = fake_board(None);
         let mut h = window(&image, Some(port), false);
         for _ in 0..200 {
             h.run_steps(1);
@@ -1288,17 +1531,190 @@ mod tests {
         let got: Vec<u8> = want.iter().map_while(|_| typed.recv_timeout(Duration::from_secs(2)).ok()).collect();
         assert_eq!(got, want);
 
-        click(&mut h, "Files");
+        h.state_mut().tube = 1;
+        h.run_steps(2);
+        assert_eq!(h.state().texture_of.2, 1, "the picture kept its colour");
+
+        // the terminal alone, until the cog is pressed
+        assert!(h.query_by_label("Terminal colour").is_none());
+        click(&mut h, "Settings");
+        assert!(h.query_by_label_contains("Stop it to change these").is_some());
+        h.event(egui::Event::Text("no".into()));
+        h.run_steps(2);
+        assert!(typed.recv_timeout(Duration::from_millis(200)).is_err(), "a key went through the dialog");
+        click(&mut h, "Files…");
+        h.run_steps(5);
+        h.run_steps(5);
         assert!(h.query_by_label_contains("stop it to change files").is_some());
         click(&mut h, "New directory…");
         assert!(h.state().ask.is_none(), "a change was offered while the machine runs");
+        click(&mut h, "Close");
+        assert!(h.state().over == Over::Nothing && h.query_by_label("Close").is_none());
+        h.event(egui::Event::Text("y".into()));
+        h.run_steps(2);
+        assert_eq!(typed.recv_timeout(Duration::from_secs(2)), Ok(b'y'));
         click(&mut h, "Stop");
         for _ in 0..100 {
             h.run_steps(1);
             std::thread::sleep(Duration::from_millis(10));
         }
+        h.state_mut().over = Over::Files;
+        h.run_steps(2);
         assert!(h.query_by_label_contains("stop it to change files").is_none());
         drop(h);
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn an_image_with_both_systems_starts_the_chosen_one() {
+        let d = temp("both");
+        let image = d.join("both.img");
+        let mut boots = blank(2880, "TEST");
+        boots[34 * 36 * 256..][..2].copy_from_slice(b"OS");
+        boots[0x17] = 1;
+        // as on a card: OS-9's sectors in the first half of 512 bytes, FUZIX behind
+        let mut f = std::fs::File::create(&image).unwrap();
+        let mut put = |at: u64, b: &[u8]| {
+            use std::io::Seek;
+            f.seek(std::io::SeekFrom::Start(at * 512)).unwrap();
+            f.write_all(b).unwrap();
+        };
+        for (i, s) in boots.chunks(256).enumerate() {
+            put(0x28000 + i as u64, &[s, s].concat());
+        }
+        put(0x30000, &[&[0; 510][..], &[0x55, 0xaa]].concat());
+        put(0x31001, &[0x31, 0xc6]);
+        put(0x32000, &[0; 512]);
+        let (port, typed) = fake_board(Some(channel().0));
+        let mut h = window(&image, Some(port), true);
+        h.run_steps(3);
+        assert_eq!((h.state().items[0].systems.as_slice(), h.state().items[0].boot()), (&["NITROS9", "FUZIX"][..], "NITROS9"));
+        click(&mut h, "Close");
+        let word = |typed: &Receiver<u8>, n| (0..n).map_while(|_| typed.recv_timeout(Duration::from_secs(4)).ok()).collect::<Vec<u8>>();
+        click(&mut h, "Settings");
+        click(&mut h, "FUZIX");
+        click(&mut h, "Close");
+        click(&mut h, "Boot");
+        assert_eq!(word(&typed, 6), b"FUZIX\r");
+
+        // the other one, from the running machine
+        for _ in 0..100 {
+            h.run_steps(1);
+            if h.state().engine.shared().state == State::Running {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        click(&mut h, "Settings");
+        click(&mut h, "NitrOS-9");
+        click(&mut h, "Close");
+        assert!(h.query_by_label_contains("next Boot: NitrOS-9").is_some());
+        click(&mut h, "Boot");
+        assert_eq!(word(&typed, 8), b"NITROS9\r");
+        assert!(h.state().over == Over::Nothing);
+
+        // off the list; the file stays
+        click(&mut h, "Stop");
+        for _ in 0..100 {
+            h.run_steps(1);
+            if h.state().engine.shared().state == State::Idle {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        h.state_mut().message = None; // it has a × too
+        h.run_steps(3);
+        click(&mut h, "Settings");
+        click(&mut h, "×");
+        assert!(h.state().items.is_empty() && h.state().chosen.is_none() && image.exists());
+        drop(h);
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn the_terminal_has_the_colour_chosen() {
+        let mut t = vt100::Parser::new(25.try_into().unwrap(), 80.try_into().unwrap(), 0);
+        t.process(b"A\x1b[1mA\x1b[m\x1b[?25l");
+        for p in &PHOSPHORS {
+            let image = draw(t.screen(), false, p);
+            let px = image.pixels();
+            let colors = |col: usize| -> Vec<Color32> { (0..16).flat_map(|y| px[y * SCREEN[0] + col * 9..][..9].to_vec()).filter(|c| *c != Color32::BLACK).collect() };
+            assert!(!colors(0).is_empty() && colors(0).iter().all(|c| *c == p.normal), "{}", p.key);
+            assert!(!colors(1).is_empty() && colors(1).iter().all(|c| *c == p.bold), "{}", p.key);
+        }
+        let d = temp("colour");
+        let image = d.join("a.dsk");
+        std::fs::write(&image, blank(2880, "TEST")).unwrap();
+        let mut h = window(&image, None, true);
+        h.run_steps(3);
+        click(&mut h, "Close");
+        click(&mut h, "Settings");
+        click(&mut h, "Green");
+        assert_eq!(PHOSPHORS[h.state().tube].key, "green");
+        drop(h);
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn the_sd_card_boots_without_an_image() {
+        let d = temp("card");
+        let image = d.join("a.dsk");
+        std::fs::write(&image, blank(2880, "TEST")).unwrap();
+        for (title, want) in [("FUZIX", &b"FUZIX\r"[..]), ("CamelForth only", b"")] {
+            let (tx, hellos) = channel();
+            let (port, typed) = fake_board(Some(tx));
+            let mut h = window(&image, Some(port), true);
+            h.run_steps(3);
+            click(&mut h, "Close");
+            click(&mut h, "Settings");
+            click(&mut h, "SD card");
+            click(&mut h, title);
+            click(&mut h, "Close");
+            click(&mut h, "Boot");
+            let got: Vec<u8> = (0..8).map_while(|_| typed.recv_timeout(Duration::from_millis(1500)).ok()).collect();
+            assert_eq!(got, want);
+            h.run_steps(2);
+            click(&mut h, "Stop");
+            std::thread::sleep(Duration::from_millis(300));
+            let flags: Vec<u8> = hellos.try_iter().collect();
+            assert!(flags.contains(&6), "no reset: {flags:?}");
+            assert!(flags.iter().all(|f| f & 1 == 0), "the disk was taken from the card: {flags:?}");
+        }
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn the_time_is_filled_in_only_if_wanted() {
+        let d = temp("clock");
+        let image = d.join("a.dsk");
+        std::fs::write(&image, blank(2880, "TEST")).unwrap();
+        for wanted in [false, true] {
+            let (port, typed) = fake_board(Some(channel().0));
+            let mut h = window(&image, Some(port), true);
+            h.run_steps(3);
+            click(&mut h, "Close");
+            click(&mut h, "Settings");
+            click(&mut h, "SD card");
+            click(&mut h, "CamelForth only");
+            assert!(h.query_by_label("Fill in the date and time").is_none(), "there is no question");
+            click(&mut h, "NitrOS-9");
+            h.state_mut().clock = false;
+            if wanted {
+                click(&mut h, "Fill in the date and time");
+            }
+            assert_eq!(h.state().clock, wanted);
+            click(&mut h, "Close");
+            click(&mut h, "Boot");
+            // the fake board asks again after each line: one answer only
+            let got: Vec<u8> = std::iter::from_fn(|| typed.recv_timeout(Duration::from_millis(1500)).ok()).collect();
+            let got = String::from_utf8(got).unwrap();
+            let time = got.strip_prefix("NITROS9\r").unwrap();
+            if wanted {
+                assert!(chrono::NaiveDateTime::parse_from_str(time, "%Y/%m/%d %H:%M:%S\r").is_ok(), "{time:?}");
+            } else {
+                assert_eq!(time, "");
+            }
+        }
         std::fs::remove_dir_all(d).unwrap();
     }
 
@@ -1322,7 +1738,9 @@ mod tests {
             },
         };
         h.run_steps(3);
-        click(&mut h, "Board flash…");
+        click(&mut h, "Close");
+        click(&mut h, "Settings");
+        click(&mut h, "Write the board's flash…");
         let (bits, old) = (d.join("new.bin"), d.join("old.bin"));
         std::fs::write(&bits, [0xff, 0xff, 0xa5, 0xc3, 0]).unwrap();
         h.state_mut().flash.as_mut().unwrap().file = Some(bits.clone());
@@ -1354,7 +1772,8 @@ mod tests {
         wait(&mut h);
         assert!(h.query_by_label_contains("no Gowin bitstream").is_some());
         assert_eq!(LOG.lock().unwrap().len(), 2);
-        click(&mut h, "Close");
+        h.get_all_by_label("Close").last().unwrap().click(); // the settings below have one too
+        h.run_steps(3);
         assert!(h.state().flash.is_none());
         drop(h);
         std::fs::remove_dir_all(d).unwrap();

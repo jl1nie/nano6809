@@ -95,14 +95,23 @@ pub fn same_file(a: &str, b: &str) -> bool {
 /// What CamelForth starts the image's system with: NITROS9, FUZIX, or
 /// nothing. A card with both starts NitrOS-9.
 pub fn boot_word(path: &str) -> io::Result<Option<&'static str>> {
+    Ok(boot_words(path)?.first().copied())
+}
+
+/// The same for all systems of the image, NitrOS-9 first.
+pub fn boot_words(path: &str) -> io::Result<Vec<&'static str>> {
+    let mut words = vec![];
     if Volume::open(path).is_ok_and(|v| v.bootable()) {
-        return Ok(Some("NITROS9"));
+        words.push("NITROS9");
     }
     let mut f = File::open(path)?;
     // the boot sector's signature, and the root file system's second block
     let boot = read_at(&mut f, FUZIX_BOOT * 512 + 510, 2)?;
     let fs = read_at(&mut f, (FUZIX_BOOT + 0x1000 + 1) * 512, 2)?;
-    Ok((boot == [0x55, 0xaa] && fs == FUZIX_MAGIC).then_some("FUZIX"))
+    if boot == [0x55, 0xaa] && fs == FUZIX_MAGIC {
+        words.push("FUZIX");
+    }
+    Ok(words)
 }
 
 /// A file system of FUZIX (6809) alone, from the file's start.

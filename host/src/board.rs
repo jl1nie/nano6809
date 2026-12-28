@@ -216,7 +216,14 @@ impl Board {
         Ok(())
     }
 
-    /// Find the board's speed, go to `baud` and take over the disk.
+    /// The flag of a hello that says where the disk is: here, or without an
+    /// image the board's SD card.
+    fn on_pc(&self) -> u8 {
+        self.image.is_some().into()
+    }
+
+    /// Find the board's speed, go to `baud` and take over the disk, if there
+    /// is an image; else the machine has its SD card.
     /// Returns the speed, or None if the board does not answer.
     pub fn attach(&mut self, baud: u32, reset: bool) -> io::Result<Option<u32>> {
         for attempt in 0..3 {
@@ -227,7 +234,7 @@ impl Board {
             for start in [BASE_BAUD, baud] {
                 let mut now = start;
                 self.set_baud(now)?;
-                let Some(hello) = self.ask(C_HELLO, &[5], B_HELLO, 600)? else { continue };
+                let Some(hello) = self.ask(C_HELLO, &[4 | self.on_pc()], B_HELLO, 600)? else { continue };
                 if hello.len() != 4 || !(1..=PROTOCOL).contains(&hello[0]) {
                     return Err(io::Error::other(format!("the board's disk protocol is {:?}, this program's {PROTOCOL}", hello.first())));
                 }
@@ -240,7 +247,7 @@ impl Board {
                         std::thread::sleep(Duration::from_millis(20));
                         // the board goes back by itself when this does not get through
                         for _ in 0..3 {
-                            if self.ask(C_HELLO, &[5], B_HELLO, 120)?.is_some() {
+                            if self.ask(C_HELLO, &[4 | self.on_pc()], B_HELLO, 120)?.is_some() {
                                 now = baud;
                                 break;
                             }
@@ -250,7 +257,7 @@ impl Board {
                             self.set_baud(now)?;
                         }
                     }
-                    if self.ask(C_HELLO, &[5], B_HELLO, 600)?.is_none() {
+                    if self.ask(C_HELLO, &[4 | self.on_pc()], B_HELLO, 600)?.is_none() {
                         continue;
                     }
                 }
@@ -262,7 +269,7 @@ impl Board {
                 }
                 self.console.clear();
                 // no answer: the speeds differ after all
-                if reset && self.ask(C_HELLO, &[7], B_HELLO, 600)?.is_none() {
+                if reset && self.ask(C_HELLO, &[6 | self.on_pc()], B_HELLO, 600)?.is_none() {
                     continue;
                 }
                 return Ok(Some(now));
@@ -272,14 +279,14 @@ impl Board {
     }
 
     pub fn reset(&mut self) -> io::Result<bool> {
-        Ok(self.ask(C_HELLO, &[7], B_HELLO, 600)?.is_some())
+        Ok(self.ask(C_HELLO, &[6 | self.on_pc()], B_HELLO, 600)?.is_some())
     }
 
     /// Back to the power-on speed, for other terminal programs.
     pub fn leave(&mut self) -> io::Result<()> {
         if self.base_div != 0 {
             // keys as they are again
-            self.ask(C_HELLO, &[1], B_HELLO, 600)?;
+            self.ask(C_HELLO, &[self.on_pc()], B_HELLO, 600)?;
             self.framed = false;
             let div = self.base_div.to_be_bytes();
             if self.ask(C_BAUD, &div, B_BAUD, 600)?.is_some() {
