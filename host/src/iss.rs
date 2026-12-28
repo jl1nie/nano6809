@@ -9,7 +9,7 @@ use tn20k::image::{Image, SECTOR};
 
 /// About as fast as the board: programs that take it 16.2 s take 104.8 s at 1 MHz.
 pub const BOARD_MHZ: f32 = 6.5;
-pub const MOST_MHZ: f32 = 200.0;
+pub const MOST_MHZ: f32 = 300.0;
 /// The same as in the bitstream.
 const ROM: &[u8] = include_bytes!("../rom/6809M.bin");
 
@@ -22,7 +22,18 @@ struct Soc {
     at: usize,
     mode: Sd,
     error: Option<io::Error>,
+    /// Where each 8 KiB of the CPU's memory is in the RAM, to read and to
+    /// write; NOWHERE: ask the machine.
+    reads: [usize; 8],
+    writes: [usize; 8],
+    /// A device was used: the interrupt line may have changed.
+    touched: bool,
 }
+
+/// Outside of any RAM, whatever is added to it below 8 KiB.
+const NOWHERE: usize = usize::MAX & !8191;
+/// From here the MMU may leave the memory where it is, and the devices follow.
+const TOP: u16 = 0xfe00;
 
 #[derive(PartialEq)]
 enum Sd {
@@ -32,6 +43,23 @@ enum Sd {
 }
 
 impl Soc {
+    fn new(m: Machine, image: Image) -> Soc {
+        let mut s = Soc { m, image, lba: 0, data: vec![], at: 0, mode: Sd::Ready, error: None, reads: [NOWHERE; 8], writes: [NOWHERE; 8], touched: true };
+        s.look_at_map();
+        s
+    }
+
+    /// After a change of the MMU or of the ROM.
+    fn look_at_map(&mut self) {
+        let mmu = self.m.mmu();
+        for slot in 0..8 {
+            let at = self.m.translate((slot << 13) as u16).unwrap_or(NOWHERE);
+            let locked = mmu.enabled && mmu.maps[slot | usize::from(mmu.task) << 3] & 0x80 != 0;
+            self.reads[slot] = at;
+            self.writes[slot] = if locked { NOWHERE } else { at };
+        }
+    }
+
     fn step_data(&mut self) {
         self.at += 1;
         if self.at < SECTOR {
@@ -39,6 +67,7 @@ impl Soc {
         }
         if self.mode == Sd::Write {
             self.error = self.image.write(self.lba, &self.data).err().or(self.error.take());
+            self.touched = true;
         }
         self.mode = Sd::Ready;
     }
@@ -53,14 +82,38 @@ impl Soc {
         if v == 0 {
             match self.image.read(self.lba) {
                 Ok(d) => self.data = d,
-                Err(e) => self.error = Some(e),
+                Err(e) => (self.error, self.touched) = (Some(e), true),
             }
         }
     }
 }
 
 impl Bus for Soc {
+    #[inline]
     fn read(&mut self, a: u16) -> u8 {
+        if a < TOP {
+            if let Some(v) = self.m.ram.get(self.reads[usize::from(a >> 13)] | usize::from(a & 8191)) {
+                return *v;
+            }
+        }
+        self.read_slowly(a)
+    }
+
+    #[inline]
+    fn write(&mut self, a: u16, v: u8) {
+        if a < TOP {
+            if let Some(p) = self.m.ram.get_mut(self.writes[usize::from(a >> 13)] | usize::from(a & 8191)) {
+                *p = v;
+                return;
+            }
+        }
+        self.write_slowly(a, v);
+    }
+}
+
+impl Soc {
+    #[inline(never)]
+    fn read_slowly(&mut self, a: u16) -> u8 {
         match a {
             0xffd8 if self.mode == Sd::Read => {
                 let v = self.data[self.at];
@@ -73,11 +126,15 @@ impl Bus for Soc {
                 Sd::Write => 0xa0,
             },
             0xffd8 | 0xffda..=0xffdc => 0xff,
-            _ => self.m.read(a),
+            _ => {
+                self.touched |= a >= 0xffd0;
+                self.m.read(a)
+            }
         }
     }
 
-    fn write(&mut self, a: u16, v: u8) {
+    #[inline(never)]
+    fn write_slowly(&mut self, a: u16, v: u8) {
         match a {
             0xffd8 if self.mode == Sd::Write => {
                 self.data[self.at] = v;
@@ -89,7 +146,13 @@ impl Bus for Soc {
                 let shift = (a - 0xffda) * 8;
                 self.lba = (self.lba & !(0xff << shift) | u32::from(v) << shift) & 0x7f_ffff;
             }
-            _ => self.m.write(a, v),
+            _ => {
+                self.touched |= a >= 0xffd0;
+                self.m.write(a, v);
+                if matches!(a, 0xffde | 0xffdf) {
+                    self.look_at_map();
+                }
+            }
         }
     }
 }
@@ -101,6 +164,8 @@ pub struct Iss {
     last: Instant,
     /// Cycles in a second.
     hz: u64,
+    /// The CPU's cycle of the timer's next tick.
+    tick: u64,
 }
 
 impl Iss {
@@ -108,8 +173,8 @@ impl Iss {
     pub fn new(path: &str, image: Image, mhz: f32) -> io::Result<Iss> {
         // its own disk is not used
         let m = Machine::multicomp_with_ram(ROM, File::open(path)?, 1 << 20)?;
-        let soc = Soc { m, image, lba: 0, data: vec![], at: 0, mode: Sd::Ready, error: None };
-        let mut iss = Iss { cpu: Cpu::default(), soc, keys: VecDeque::new(), last: Instant::now(), hz: 0 };
+        let soc = Soc::new(m, image);
+        let mut iss = Iss { cpu: Cpu::default(), soc, keys: VecDeque::new(), last: Instant::now(), hz: 0, tick: 0 };
         iss.set_clock(mhz);
         iss.reset();
         Ok(iss)
@@ -119,8 +184,10 @@ impl Iss {
         self.keys.clear();
         self.soc.m.reset_hardware();
         (self.soc.lba, self.soc.mode) = (0, Sd::Ready);
+        self.soc.look_at_map();
         self.cpu = Cpu::default();
         self.cpu.reset(&mut self.soc);
+        self.tick = self.soc.m.tick_cycles;
         self.last = Instant::now();
     }
 
@@ -129,6 +196,7 @@ impl Iss {
     pub fn set_clock(&mut self, mhz: f32) {
         self.hz = (mhz.clamp(1.0, MOST_MHZ) * 1e6) as u64;
         self.soc.m.tick_cycles = self.hz / 50;
+        self.tick = self.tick.min(self.cpu.cycles + self.soc.m.tick_cycles);
     }
 
     pub fn keys(&mut self, k: &[u8]) {
@@ -147,24 +215,39 @@ impl Iss {
         self.run(gone.as_micros() as u64 * self.hz / 1_000_000)
     }
 
+    /// Whole instructions, until so many cycles are over.
     fn run(&mut self, cycles: u64) -> io::Result<Vec<u8>> {
         let end = self.cpu.cycles + cycles;
+        self.soc.touched = true; // there may be new keys
+        let mut irq = false;
         while self.cpu.cycles < end {
-            // the console has room for one
-            if self.soc.m.acia.rx.is_empty() {
-                self.soc.m.acia.rx.extend(self.keys.pop_front());
+            // only a device or the timer changes the line
+            if self.soc.touched {
+                self.soc.touched = false;
+                if let Some(e) = self.soc.error.take() {
+                    return Err(e);
+                }
+                // the console has room for one
+                if self.soc.m.acia.rx.is_empty() {
+                    self.soc.m.acia.rx.extend(self.keys.pop_front());
+                }
+                irq = self.soc.m.irq();
             }
-            let old = self.cpu.cycles;
-            let irq = self.soc.m.irq();
-            if !self.cpu.interrupt(&mut self.soc, irq, false, false) {
-                self.cpu.step(&mut self.soc).map_err(|e| io::Error::other(e.to_string()))?;
+            if !(irq && self.cpu.interrupt(&mut self.soc, true, false, false)) {
+                if self.cpu.waiting() != 0 {
+                    // nothing happens before the timer
+                    self.cpu.cycles = self.tick.min(end);
+                } else {
+                    self.cpu.step(&mut self.soc).map_err(|e| io::Error::other(e.to_string()))?;
+                }
             }
-            self.soc.m.tick(self.cpu.cycles - old);
-            if let Some(e) = self.soc.error.take() {
-                return Err(e);
+            while self.cpu.cycles >= self.tick {
+                self.tick += self.soc.m.tick_cycles;
+                self.soc.m.tick(self.soc.m.tick_cycles);
+                self.soc.touched = true;
             }
         }
-        Ok(std::mem::take(&mut self.soc.m.acia.tx))
+        self.soc.error.take().map_or_else(|| Ok(std::mem::take(&mut self.soc.m.acia.tx)), Err)
     }
 }
 
