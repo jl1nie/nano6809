@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod engine;
 mod flashui;
+mod iss;
 mod look;
 
 use chrono::{Datelike, Timelike};
@@ -371,6 +372,7 @@ struct Options {
     files: bool,
     settings: bool,
     clock: bool,
+    emulator: bool,
     flash: bool,
     port: Option<String>,
     ice_port: u16,
@@ -399,6 +401,10 @@ struct App {
     port: Option<String>,
     ports: Vec<String>,
     slow: bool,
+    /// Run on the emulator, not on the board.
+    iss: bool,
+    /// Its clock.
+    mhz: f32,
     /// Answer the questions for the date and time at a boot.
     clock: bool,
     text_ends: bool,
@@ -474,6 +480,8 @@ impl App {
             port: o.port,
             ports: Vec::new(),
             slow: stored("slow").as_deref() == Some("1"),
+            iss: o.emulator || stored("emulator").as_deref() == Some("1"),
+            mhz: stored("mhz").and_then(|m| m.parse().ok()).unwrap_or(iss::BOARD_MHZ),
             clock: o.clock || stored("clock").as_deref() == Some("1"),
             text_ends: true,
             ask: None,
@@ -553,21 +561,22 @@ impl App {
 
     /// What Boot starts.
     fn next(&self) -> String {
+        let on = if self.iss { " (emulator)" } else { "" };
         match self.chosen.and_then(|i| self.items.get(i)) {
-            _ if self.card => format!("{} — SD card", system(self.word)),
-            Some(i) => i.title(i.bootable.then(|| i.boot())),
+            _ if self.card => format!("{} — SD card{on}", system(self.word)),
+            Some(i) => i.title(i.bootable.then(|| i.boot())) + on,
             None => "nothing chosen".into(),
         }
     }
 
     fn can_boot(&self) -> bool {
-        self.card || self.chosen.is_some_and(|i| self.items[i].bootable)
+        if self.card { !self.iss } else { self.chosen.is_some_and(|i| self.items[i].bootable) }
     }
 
     /// What the machine remembers of the disks still holds.
     fn can_go_on(&self, i: &Item) -> bool {
         let good = |p: &String| !self.stale.contains(p) && self.items.iter().any(|i| i.path == *p);
-        i.keep && self.booted.as_ref().is_some_and(|(p, second, kept)| *kept && *p == i.path && *second == self.second(i)) && good(&i.path) && self.second(i).as_ref().is_none_or(good)
+        !self.iss && i.keep && self.booted.as_ref().is_some_and(|(p, second, kept)| *kept && *p == i.path && *second == self.second(i)) && good(&i.path) && self.second(i).as_ref().is_none_or(good)
     }
 
     fn start(&mut self, reset: bool) {
@@ -576,16 +585,16 @@ impl App {
         let start = if self.card {
             (port, booted) = (self.port.clone(), None);
             self.running = (self.next(), true);
-            Start { port, path: None, word: self.word.into(), clock: self.clock && !self.word.is_empty(), keep: false, second: None, baud, reset }
+            Start { iss: self.iss.then_some(self.mhz), port, path: None, word: self.word.into(), clock: self.clock && !self.word.is_empty(), keep: false, second: None, baud, reset }
         } else {
             let Some(i) = self.chosen else { return };
             let i = &self.items[i];
             (port, booted) = (self.port.clone(), Some((i.path.clone(), self.second(i), i.keep)));
             self.running = (self.next(), i.keep);
-            Start { port, path: Some(i.path.clone()), word: i.boot().into(), clock: self.clock, keep: i.keep, second: self.second(i).map(|p| (p, i.keep)), baud, reset }
+            Start { iss: self.iss.then_some(self.mhz), port, path: Some(i.path.clone()), word: i.boot().into(), clock: self.clock, keep: i.keep, second: self.second(i).map(|p| (p, i.keep)), baud, reset }
         };
         self.message = None;
-        if reset {
+        if reset && !self.iss {
             self.stale.clear();
             self.booted = booted;
         }
@@ -791,7 +800,7 @@ impl App {
                 (self.card, self.chosen) = (false, Some(i));
             }
         }
-        if look::row(ui, "SD card", "in the board's slot", self.card, true, |_| {}).clicked() {
+        if look::row(ui, "SD card", if self.iss { "in the board's slot; the emulator has none" } else { "in the board's slot" }, self.card, !self.iss, |_| {}).clicked() {
             self.card = true;
         }
         ui.horizontal(|ui| {
@@ -873,33 +882,52 @@ impl App {
                 }
             });
         });
-        look::section(ui, "Board", |ui| {
-            if !idle {
-                ui.colored_label(AMBER, "The machine is running. Stop it to change these.");
-            }
-            ui.add_enabled_ui(idle, |ui| {
-                ui.horizontal(|ui| {
-                    let label = ui.label("Port");
-                    let auto = "find the board";
-                    let r = egui::ComboBox::from_id_salt("port").width(260.0).selected_text(self.port.as_deref().unwrap_or(auto)).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.port, None, auto);
-                        for p in &self.ports {
-                            ui.selectable_value(&mut self.port, Some(p.clone()), p);
-                        }
-                    });
-                    if r.response.labelled_by(label.id).clicked() {
-                        self.ports = tn20k::link::ports();
-                    }
-                    ui.checkbox(&mut self.slow, "Slow (115200)").on_hover_text("If the fast line fails");
-                });
-                ui.horizontal(|ui| {
-                    if ui.button("Write the board's flash…").clicked() {
-                        self.flash = Some(flashui::Dialog::new(self.board));
-                        self.over = Over::Nothing;
-                    }
-                    ui.weak("Once, to make the board the 6809 machine");
-                });
+        look::section(ui, "Machine", |ui| {
+            ui.horizontal(|ui| {
+                if let Some(n) = look::segments(ui, &[("Board", true, !self.iss), ("Emulator", true, self.iss)]) {
+                    self.iss = n == 1;
+                }
+                if self.iss {
+                    ui.weak("A 6809 on this computer, without a board");
+                } else if ui.add_enabled(idle, egui::Button::new("Write the board's flash…")).on_hover_text("Once, to make the board the 6809 machine").clicked() {
+                    self.flash = Some(flashui::Dialog::new(self.board));
+                    self.over = Over::Nothing;
+                }
             });
+            if self.iss {
+                ui.horizontal(|ui| {
+                    let label = ui.label("Clock");
+                    let slider = egui::Slider::new(&mut self.mhz, 1.0..=iss::MOST_MHZ).logarithmic(true).step_by(0.5).suffix(" MHz");
+                    let mut changed = ui.add(slider).labelled_by(label.id).on_hover_text("Also while it runs").changed();
+                    if ui.button("As the board").clicked() {
+                        self.mhz = iss::BOARD_MHZ;
+                        changed = true;
+                    }
+                    if changed {
+                        self.engine.send(Cmd::Clock(self.mhz));
+                    }
+                });
+            } else {
+                if !idle {
+                    ui.colored_label(AMBER, "The machine is running. Stop it to change these.");
+                }
+                ui.add_enabled_ui(idle, |ui| {
+                    ui.horizontal(|ui| {
+                        let label = ui.label("Port");
+                        let auto = "find the board";
+                        let r = egui::ComboBox::from_id_salt("port").width(260.0).selected_text(self.port.as_deref().unwrap_or(auto)).show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.port, None, auto);
+                            for p in &self.ports {
+                                ui.selectable_value(&mut self.port, Some(p.clone()), p);
+                            }
+                        });
+                        if r.response.labelled_by(label.id).clicked() {
+                            self.ports = tn20k::link::ports();
+                        }
+                        ui.checkbox(&mut self.slow, "Slow (115200)").on_hover_text("If the fast line fails");
+                    });
+                });
+            }
             let s = self.engine.shared();
             if state == State::Running {
                 ui.weak(format!("{}   read {}   written {}", s.line, s.reads, s.writes));
@@ -980,7 +1008,7 @@ impl App {
                 self.start(false);
             }
             // with its card the machine runs without this program
-            if idle && self.card && ui.button("Connect only").on_hover_text("To a machine that runs already, without a reset").clicked() {
+            if idle && self.card && !self.iss && ui.button("Connect only").on_hover_text("To a machine that runs already, without a reset").clicked() {
                 self.start(false);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1225,6 +1253,8 @@ impl eframe::App for App {
         storage.set_string("card", flag(self.card).into());
         storage.set_string("word", self.word.into());
         storage.set_string("slow", flag(self.slow).into());
+        storage.set_string("emulator", flag(self.iss).into());
+        storage.set_string("mhz", self.mhz.to_string());
         storage.set_string("clock", flag(self.clock).into());
         storage.set_string("chosen", self.chosen.map(|i| self.items[i].path.clone()).unwrap_or_default());
     }
@@ -1232,7 +1262,7 @@ impl eframe::App for App {
 
 /// tn20k-gui [IMAGE] and, mainly for tests, the options below.
 fn options() -> Result<Options, String> {
-    let mut o = Options { image: None, disk2: None, start: false, discard: false, files: false, settings: false, clock: false, flash: false, port: None, ice_port: 6820, boot: None, color: None, typed: None, screenshot: None, after: 10.0 };
+    let mut o = Options { image: None, disk2: None, start: false, discard: false, files: false, settings: false, clock: false, emulator: false, flash: false, port: None, ice_port: 6820, boot: None, color: None, typed: None, screenshot: None, after: 10.0 };
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         let mut value = || args.next().ok_or(format!("{a} needs a value"));
@@ -1241,6 +1271,7 @@ fn options() -> Result<Options, String> {
             "--discard" => o.discard = true,
             "--files" => o.files = true,
             "--clock" => o.clock = true,
+            "--emulator" => o.emulator = true,
             "--settings" => o.settings = true,
             "--flash" => o.flash = true,
             "--disk2" => o.disk2 = Some(value()?),
@@ -1311,7 +1342,7 @@ mod tests {
     }
 
     fn window(image: &Path, port: Option<String>, files: bool) -> Harness<'static, App> {
-        let o = Options { image: Some(image.to_str().unwrap().into()), disk2: None, start: !files, discard: false, files, settings: false, clock: false, flash: false, port, ice_port: 0, boot: None, color: None, typed: None, screenshot: None, after: 0.0 };
+        let o = Options { image: Some(image.to_str().unwrap().into()), disk2: None, start: !files, discard: false, files, settings: false, clock: false, emulator: false, flash: false, port, ice_port: 0, boot: None, color: None, typed: None, screenshot: None, after: 0.0 };
         Harness::builder().with_size([1100.0, 640.0]).build_eframe(|cc| App::new(cc, o))
     }
 
@@ -1715,6 +1746,45 @@ mod tests {
                 assert_eq!(time, "");
             }
         }
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn without_a_board_the_emulator_runs() {
+        let d = temp("emulator");
+        let image = d.join("a.dsk");
+        let mut boots = blank(2880, "TEST");
+        boots[34 * 36 * 256..][..2].copy_from_slice(b"OS");
+        boots[0x17] = 1;
+        std::fs::write(&image, boots).unwrap();
+        let mut h = window(&image, Some("tcp:127.0.0.1:1".into()), true);
+        h.run_steps(3);
+        click(&mut h, "Close");
+        click(&mut h, "Settings");
+        click(&mut h, "Emulator");
+        assert!(h.query_by_label("Port").is_none());
+        click(&mut h, "Close");
+        h.state_mut().card = true;
+        assert!(!h.state().can_boot(), "the emulator has no card");
+        h.state_mut().card = false;
+        click(&mut h, "Boot");
+        // it types the word at the prompt; there is no system to start
+        let mut seen = String::new();
+        for _ in 0..500 {
+            h.run_steps(1);
+            seen = h.state().engine.shared().term.screen().contents();
+            if seen.contains("NITROS9") {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(seen.contains("CamelForth") && seen.contains("NITROS9"), "{seen:?} {:?}", h.state().engine.shared().error);
+        click(&mut h, "Settings");
+        click(&mut h, "As the board");
+        assert_eq!(h.state().mhz, iss::BOARD_MHZ);
+        click(&mut h, "Close");
+        click(&mut h, "Stop");
+        drop(h);
         std::fs::remove_dir_all(d).unwrap();
     }
 

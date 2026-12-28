@@ -24,6 +24,8 @@ macOS と Linux では [openFPGALoader](https://github.com/trabucayre/openFPGALo
 2. 設定で、イメージかボードの SD カードを選び、OS を選びます。2 台目のディスクがあれば **Second disk** で選びます。
 3. 設定を閉じて **Boot** を押します。マシンをリセットし、イメージに合わせて `NITROS9` か `FUZIX` を入力します。日付と時刻の質問には自分で答えるか、設定の **Fill in the date and time** を入れて自動で答えさせます。コマンドライン版は自動で答えます（`--no-clock` で止められます）。
 
+ボードがないときは、先に設定の Machine で **Emulator** を選びます。同じイメージが PC の上で動きます。
+
 ![FUZIX で TurboKu を動かしている tn20k-gui](../tn20k-gui.png)
 
 ```sh

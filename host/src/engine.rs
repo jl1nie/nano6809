@@ -6,6 +6,7 @@ use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::Duration;
+use crate::iss::Iss;
 use tn20k::board::{Board, Port};
 use tn20k::charset::Charset;
 use tn20k::image::Image;
@@ -15,6 +16,8 @@ pub enum Cmd {
     Start(Start),
     Stop,
     Reset,
+    /// The emulator's, in MHz.
+    Clock(f32),
     Keys(Vec<u8>),
     /// Typed slowly, as the guest has no way to say wait.
     Type(Vec<u8>),
@@ -22,6 +25,8 @@ pub enum Cmd {
 }
 
 pub struct Start {
+    /// The emulator with this clock in MHz, not the board.
+    pub iss: Option<f32>,
     /// None: look for the board.
     pub port: Option<String>,
     /// None: the SD card in the board.
@@ -164,38 +169,47 @@ impl Worker {
             }
             image = Some(i);
         }
-        let name = o.port.clone().map_or_else(find_port, Ok)?;
+        if let Some(mhz) = o.iss {
+            let (Some(path), Some(image)) = (&o.path, image) else { return Err("the emulator needs an image".into()) };
+            let mut iss = Iss::new(path, image, mhz).map_err(|e| format!("{path}: {e}"))?;
+            self.running("emulator".into(), true);
+            return self.serve(&mut iss, word, o.clock).map_err(|e| format!("emulator: {e}"));
+        }
+        let name = o.port.clone().map_or_else(find_port, Ok).map_err(|e| format!("{e}. Without a board, choose the emulator in the settings."))?;
         let on_line = |e: io::Error| format!("{name}: {e}");
         let mut board = Board::new(Port::open(&name).map_err(on_line)?, image);
         let baud = board.attach(o.baud, o.reset).map_err(on_line)?.ok_or(format!("{name}: the board does not answer (is the 6809 machine's bitstream loaded?)"))?;
-        self.set(|s| {
-            s.state = State::Running;
-            s.line = format!("{name}, {baud} baud");
-            if o.reset {
-                s.term = new_term();
-                s.drawn += 1;
-            }
-        });
+        self.running(format!("{name}, {baud} baud"), o.reset);
         let end = self.serve(&mut board, word, o.clock).map_err(on_line);
         // also after a failure, for the next program
         let _ = board.leave();
         end
     }
 
-    fn serve(&self, board: &mut Board, word: &str, clock: bool) -> io::Result<bool> {
+    fn running(&self, line: String, clear: bool) {
+        self.set(|s| {
+            s.state = State::Running;
+            s.line = line;
+            if clear {
+                s.term = new_term();
+                s.drawn += 1;
+            }
+        });
+    }
+
+    fn serve(&self, board: &mut dyn Guest, word: &str, clock: bool) -> io::Result<bool> {
         let mut clock = clock.then(Clock::default);
         let mut typist = Typist::new(word, Default::default(), None);
         let mut client: Option<TcpStream> = None;
         let mut counts = (0, 0);
         let mut charset = Charset::new(font_char);
         loop {
-            board.pump()?;
-            let text = std::mem::take(&mut board.console);
+            let text = board.text()?;
             typist.watch(&text);
             if let Some(now) = clock.as_mut().and_then(|c| c.watch(&text)) {
                 typist.line(now.as_bytes());
             }
-            let now = board.image.as_ref().map_or((0, 0), |i| (i.reads, i.writes));
+            let now = board.counts();
             if !text.is_empty() || now != counts {
                 counts = now;
                 self.set(|s| {
@@ -204,14 +218,14 @@ impl Worker {
                     (s.reads, s.writes) = now;
                 });
             }
-            let raw = std::mem::take(&mut board.ice);
+            let raw = board.ice();
             if let Some(c) = &mut client {
                 if !raw.is_empty() && c.write_all(&raw).is_err() {
                     client = None;
                 }
             }
             if let Some(k) = typist.key() {
-                board.type_text(&[k])?;
+                board.keys(&[k])?;
             }
             while let Ok(i) = self.ice_rx.try_recv() {
                 match i {
@@ -222,7 +236,7 @@ impl Worker {
             }
             loop {
                 match self.rx.try_recv() {
-                    Ok(Cmd::Keys(k)) if typist.keys.is_empty() => board.type_text(&k)?,
+                    Ok(Cmd::Keys(k)) if typist.keys.is_empty() => board.keys(&k)?,
                     Ok(Cmd::Keys(k) | Cmd::Type(k)) => typist.keys.extend(k),
                     Ok(Cmd::Reset) => {
                         typist.keys.clear();
@@ -230,6 +244,7 @@ impl Worker {
                             return Err(io::Error::other("the board does not answer"));
                         }
                     }
+                    Ok(Cmd::Clock(mhz)) => board.set_clock(mhz),
                     Ok(Cmd::Stop) => return Ok(false),
                     Ok(Cmd::Quit) | Err(TryRecvError::Disconnected) => return Ok(true),
                     Ok(Cmd::Start(_)) => {}
@@ -240,6 +255,66 @@ impl Worker {
                 std::thread::sleep(Duration::from_millis(1));
             }
         }
+    }
+}
+
+/// What the worker runs: the board, or the emulator.
+trait Guest {
+    /// Go on for a moment. What the console got.
+    fn text(&mut self) -> io::Result<Vec<u8>>;
+    fn keys(&mut self, k: &[u8]) -> io::Result<()>;
+    /// false: no answer.
+    fn reset(&mut self) -> io::Result<bool>;
+    /// Sectors read and written.
+    fn counts(&self) -> (u64, u64);
+    fn set_clock(&mut self, _: f32) {}
+    fn ice(&mut self) -> Vec<u8> {
+        vec![]
+    }
+    fn from_ice(&mut self, _: &[u8]) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Guest for Board {
+    fn text(&mut self) -> io::Result<Vec<u8>> {
+        self.pump()?;
+        Ok(std::mem::take(&mut self.console))
+    }
+    fn keys(&mut self, k: &[u8]) -> io::Result<()> {
+        self.type_text(k)
+    }
+    fn reset(&mut self) -> io::Result<bool> {
+        Board::reset(self)
+    }
+    fn counts(&self) -> (u64, u64) {
+        self.image.as_ref().map_or((0, 0), |i| (i.reads, i.writes))
+    }
+    fn ice(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.ice)
+    }
+    fn from_ice(&mut self, line: &[u8]) -> io::Result<()> {
+        Board::from_ice(self, line)
+    }
+}
+
+impl Guest for Iss {
+    fn text(&mut self) -> io::Result<Vec<u8>> {
+        self.pump()
+    }
+    fn keys(&mut self, k: &[u8]) -> io::Result<()> {
+        Iss::keys(self, k);
+        Ok(())
+    }
+    fn reset(&mut self) -> io::Result<bool> {
+        Iss::reset(self);
+        Ok(true)
+    }
+    fn counts(&self) -> (u64, u64) {
+        Iss::counts(self)
+    }
+    fn set_clock(&mut self, mhz: f32) {
+        Iss::set_clock(self, mhz);
     }
 }
 

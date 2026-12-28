@@ -32,3 +32,7 @@ NitrOS-9 is not included; see "Disk images" in the README of the project.
 Licence: GPL-3.0-or-later (LICENSES/GPL-3.0.txt), source at the address above.
 The Rust crates inside: LICENSES/THIRD-PARTY.txt. Console font: Spleen,
 LICENSES/spleen.txt.
+
+The emulator in tn20k-gui has the boot ROM of the machine: CamelForth for the
+Motorola 6809, (C) 1995 Bradford J. Rodriguez, GPL-3.0-or-later, as changed for
+Multicomp09 by Neal Crook. Source: https://github.com/nealcrook/multicomp6809

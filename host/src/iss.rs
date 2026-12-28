@@ -1,0 +1,258 @@
+//! The 6809 machine without a board: rs6809's CPU and Multicomp, with the disk
+//! as image.rs serves it to the board.
+use rs6809::{cpu::Bus, cpu::Cpu, machine::Machine};
+use std::collections::VecDeque;
+use std::fs::File;
+use std::io;
+use std::time::{Duration, Instant};
+use tn20k::image::{Image, SECTOR};
+
+/// About as fast as the board: programs that take it 16.2 s take 104.8 s at 1 MHz.
+pub const BOARD_MHZ: f32 = 6.5;
+pub const MOST_MHZ: f32 = 200.0;
+/// The same as in the bitstream.
+const ROM: &[u8] = include_bytes!("../rom/6809M.bin");
+
+/// The machine as the CPU sees it: rs6809's, but for the SD card's registers.
+struct Soc {
+    m: Machine,
+    image: Image,
+    lba: u32,
+    data: Vec<u8>,
+    at: usize,
+    mode: Sd,
+    error: Option<io::Error>,
+}
+
+#[derive(PartialEq)]
+enum Sd {
+    Ready,
+    Read,
+    Write,
+}
+
+impl Soc {
+    fn step_data(&mut self) {
+        self.at += 1;
+        if self.at < SECTOR {
+            return;
+        }
+        if self.mode == Sd::Write {
+            self.error = self.image.write(self.lba, &self.data).err().or(self.error.take());
+        }
+        self.mode = Sd::Ready;
+    }
+
+    fn command(&mut self, v: u8) {
+        if self.mode != Sd::Ready || v > 1 {
+            return;
+        }
+        self.at = 0;
+        self.data = vec![0; SECTOR];
+        self.mode = if v == 0 { Sd::Read } else { Sd::Write };
+        if v == 0 {
+            match self.image.read(self.lba) {
+                Ok(d) => self.data = d,
+                Err(e) => self.error = Some(e),
+            }
+        }
+    }
+}
+
+impl Bus for Soc {
+    fn read(&mut self, a: u16) -> u8 {
+        match a {
+            0xffd8 if self.mode == Sd::Read => {
+                let v = self.data[self.at];
+                self.step_data();
+                v
+            }
+            0xffd9 => match self.mode {
+                Sd::Ready => 0x80,
+                Sd::Read => 0xe0,
+                Sd::Write => 0xa0,
+            },
+            0xffd8 | 0xffda..=0xffdc => 0xff,
+            _ => self.m.read(a),
+        }
+    }
+
+    fn write(&mut self, a: u16, v: u8) {
+        match a {
+            0xffd8 if self.mode == Sd::Write => {
+                self.data[self.at] = v;
+                self.step_data();
+            }
+            0xffd8 => {}
+            0xffd9 => self.command(v),
+            0xffda..=0xffdc => {
+                let shift = (a - 0xffda) * 8;
+                self.lba = (self.lba & !(0xff << shift) | u32::from(v) << shift) & 0x7f_ffff;
+            }
+            _ => self.m.write(a, v),
+        }
+    }
+}
+
+pub struct Iss {
+    cpu: Cpu,
+    soc: Soc,
+    keys: VecDeque<u8>,
+    last: Instant,
+    /// Cycles in a second.
+    hz: u64,
+}
+
+impl Iss {
+    /// path: the image's file.
+    pub fn new(path: &str, image: Image, mhz: f32) -> io::Result<Iss> {
+        // its own disk is not used
+        let m = Machine::multicomp_with_ram(ROM, File::open(path)?, 1 << 20)?;
+        let soc = Soc { m, image, lba: 0, data: vec![], at: 0, mode: Sd::Ready, error: None };
+        let mut iss = Iss { cpu: Cpu::default(), soc, keys: VecDeque::new(), last: Instant::now(), hz: 0 };
+        iss.set_clock(mhz);
+        iss.reset();
+        Ok(iss)
+    }
+
+    pub fn reset(&mut self) {
+        self.keys.clear();
+        self.soc.m.reset_hardware();
+        (self.soc.lba, self.soc.mode) = (0, Sd::Ready);
+        self.cpu = Cpu::default();
+        self.cpu.reset(&mut self.soc);
+        self.last = Instant::now();
+    }
+
+    /// Also while it runs. The timer stays at 50 Hz, so the systems' clocks
+    /// keep the time.
+    pub fn set_clock(&mut self, mhz: f32) {
+        self.hz = (mhz.clamp(1.0, MOST_MHZ) * 1e6) as u64;
+        self.soc.m.tick_cycles = self.hz / 50;
+    }
+
+    pub fn keys(&mut self, k: &[u8]) {
+        self.keys.extend(k);
+    }
+
+    pub fn counts(&self) -> (u64, u64) {
+        (self.soc.image.reads, self.soc.image.writes)
+    }
+
+    /// Run for the time gone by. What the console has shown meanwhile.
+    pub fn pump(&mut self) -> io::Result<Vec<u8>> {
+        // a computer that cannot keep up, or slept, does not catch up later
+        let gone = self.last.elapsed().min(Duration::from_millis(20));
+        self.last = Instant::now();
+        self.run(gone.as_micros() as u64 * self.hz / 1_000_000)
+    }
+
+    fn run(&mut self, cycles: u64) -> io::Result<Vec<u8>> {
+        let end = self.cpu.cycles + cycles;
+        while self.cpu.cycles < end {
+            // the console has room for one
+            if self.soc.m.acia.rx.is_empty() {
+                self.soc.m.acia.rx.extend(self.keys.pop_front());
+            }
+            let old = self.cpu.cycles;
+            let irq = self.soc.m.irq();
+            if !self.cpu.interrupt(&mut self.soc, irq, false, false) {
+                self.cpu.step(&mut self.soc).map_err(|e| io::Error::other(e.to_string()))?;
+            }
+            self.soc.m.tick(self.cpu.cycles - old);
+            if let Some(e) = self.soc.error.take() {
+                return Err(e);
+            }
+        }
+        Ok(std::mem::take(&mut self.soc.m.acia.tx))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Runs until the text comes, at most for so many seconds of the machine.
+    fn wait(iss: &mut Iss, what: &str, secs: u64) -> String {
+        let mut all = String::new();
+        for _ in 0..secs * 100 {
+            all += &String::from_utf8_lossy(&iss.run(iss.hz / 100).unwrap());
+            if all.contains(what) {
+                return all;
+            }
+        }
+        panic!("no {what:?} in {all:?}");
+    }
+
+    #[test]
+    fn forth_reads_and_writes_the_disk() {
+        let p = std::env::temp_dir().join(format!("tn20k-iss-{}.img", std::process::id()));
+        std::fs::write(&p, vec![0x41; 8 * SECTOR]).unwrap();
+        let path = p.to_str().unwrap();
+        let mut iss = Iss::new(path, Image::open(path, true).unwrap(), BOARD_MHZ).unwrap();
+        wait(&mut iss, "CamelForth", 5);
+        iss.keys(b"6 7 * .\r");
+        wait(&mut iss, "42 ", 5);
+
+        // a sector through the registers, as the systems do
+        let s = &mut iss.soc;
+        s.write(0xffda, 2);
+        s.write(0xffd9, 0);
+        assert_eq!(s.read(0xffd9), 0xe0);
+        assert!((0..SECTOR).all(|_| s.read(0xffd8) == 0x41) && s.read(0xffd9) == 0x80);
+        s.write(0xffda, 3);
+        s.write(0xffd9, 1);
+        assert_eq!(s.read(0xffd9), 0xa0);
+        (0..SECTOR).for_each(|i| s.write(0xffd8, i as u8));
+        assert_eq!((s.read(0xffd9), iss.counts()), (0x80, (1, 1)));
+        let f = std::fs::read(&p).unwrap();
+        assert_eq!((f[3 * SECTOR - 1], f[3 * SECTOR + 5], f[4 * SECTOR]), (0x41, 5, 0x41));
+
+        iss.reset();
+        wait(&mut iss, "CamelForth", 5);
+        drop(iss);
+        std::fs::remove_file(p).unwrap();
+    }
+
+    #[test]
+    fn the_clock_changes_and_the_timer_does_not() {
+        let p = std::env::temp_dir().join(format!("tn20k-iss-clock-{}.img", std::process::id()));
+        std::fs::write(&p, [0; SECTOR]).unwrap();
+        let path = p.to_str().unwrap();
+        let mut iss = Iss::new(path, Image::open(path, false).unwrap(), 1.0).unwrap();
+        for mhz in [1.0, 25.0, MOST_MHZ, 1e9] {
+            iss.set_clock(mhz);
+            let hz = (mhz.min(MOST_MHZ) * 1e6) as u64;
+            assert_eq!((iss.hz, iss.soc.m.tick_cycles * 50), (hz, hz));
+            iss.last = Instant::now() - Duration::from_millis(5);
+            let from = iss.cpu.cycles;
+            iss.pump().unwrap();
+            assert!(iss.cpu.cycles - from >= hz / 200, "{mhz} MHz");
+        }
+        std::fs::remove_file(p).unwrap();
+    }
+
+    /// With an image of your own: TN20K_IMAGE=... cargo test --features gui
+    #[test]
+    fn the_systems_of_an_image_start() {
+        let Ok(path) = std::env::var("TN20K_IMAGE") else { return };
+        for word in tn20k::rbf::boot_words(&path).unwrap() {
+            let mut iss = Iss::new(&path, Image::open(&path, false).unwrap(), BOARD_MHZ).unwrap();
+            wait(&mut iss, "CamelForth", 5);
+            iss.keys(format!("{word}\r").as_bytes());
+            if word == "FUZIX" {
+                wait(&mut iss, "new date:", 60);
+                iss.keys(b"2026-12-29\r");
+                wait(&mut iss, "new time:", 20);
+                iss.keys(b"10:00:00\r");
+                wait(&mut iss, "login:", 60);
+                iss.keys(b"root\r");
+                wait(&mut iss, "# ", 60);
+            } else {
+                wait(&mut iss, "Time ?", 60);
+                iss.keys(b"2026/12/29 10:00:00\r");
+                wait(&mut iss, "OS9:", 60);
+            }
+        }
+    }
+}
