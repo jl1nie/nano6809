@@ -2351,7 +2351,7 @@ mod tests {
         until(&mut h, "idle", &|h| h.query_by_label("idle").is_some());
         assert!(h.query_by_label_contains(" MHz").is_none());
         click(&mut h, "Stop");
-        assert!(h.query_by_label("idle").is_none());
+        until(&mut h, "stops", &|h| h.query_by_label("idle").is_none());
         drop(h);
         std::fs::remove_dir_all(d).unwrap();
     }
