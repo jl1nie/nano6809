@@ -150,12 +150,12 @@ pub fn row(ui: &mut egui::Ui, name: &str, about: &str, chosen: bool, on: bool, e
 /// The one pressed.
 pub fn segments(ui: &mut egui::Ui, all: &[(&str, bool, bool)]) -> Option<usize> {
     let wide = 136.0;
-    let (at, _) = ui.allocate_exact_size(vec2(wide * all.len() as f32, HIGH), Sense::hover());
+    let (at, whole) = ui.allocate_exact_size(vec2(wide * all.len() as f32, HIGH), Sense::hover());
     ui.painter().rect(at, 8.0, FACE_DOWN, Stroke::new(1.0, EDGE), StrokeKind::Inside);
     let mut pressed = None;
     for (n, (name, on, down)) in all.iter().enumerate() {
         let part = Rect::from_min_size(at.min + vec2(wide * n as f32, 0.0), vec2(wide, HIGH)).shrink(3.0);
-        let r = ui.interact(part, ui.scope_id().with(("segment", n)), sense(*on));
+        let r = ui.interact(part, whole.id.with(n), sense(*on));
         r.widget_info(|| WidgetInfo::selected(Role::RadioButton, *on, *down, *name));
         if *down {
             ui.painter().rect_filled(part, 6.0, ACCENT);

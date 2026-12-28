@@ -861,7 +861,14 @@ impl App {
         // without an image's help the card may also have neither
         let words = &WORDS[..if self.card { 3 } else { 2 }];
         let all: Vec<_> = words.iter().map(|w| (if w.is_empty() { "CamelForth only" } else { system(w) }, has(w), now == *w)).collect();
-        if let Some(n) = look::segments(ui, &all) {
+        let mut pressed = None;
+        ui.horizontal_wrapped(|ui| {
+            pressed = look::segments(ui, &all);
+            if !self.card || !self.word.is_empty() {
+                ui.checkbox(&mut self.clock, "Fill in the date and time").on_hover_text("Answers the system's questions at a boot with this computer's time");
+            }
+        });
+        if let Some(n) = pressed {
             let w = WORDS[n];
             // the image chosen, or else the first one that has it
             let with = |i: &usize| self.items[*i].systems.contains(&w);
@@ -873,9 +880,6 @@ impl App {
         }
         if self.card {
             ui.weak("Choose the one that is on the card.");
-        }
-        if !self.card || !self.word.is_empty() {
-            ui.checkbox(&mut self.clock, "Fill in the date and time").on_hover_text("Answers the system's questions at a boot with this computer's time");
         }
     }
 
