@@ -267,7 +267,7 @@ login: root
 # tku hello.ku
 ```
 
-F9 compiles, F4 runs, F1 shows the keys, Alt-X ends. F8 runs one statement (F7 goes into functions too), Ctrl-F8 or `^K P` sets a line to stop at, and F4 goes on from there; `^K L` or F11 shows the instructions beside the text. [All about TurboKu](https://github.com/jl1nie/turboku/blob/main/tku/README.md). Without the editor: `ku hello.ku`, then `./hello`. The compiler is written in ku and its source is on the disk: `sh /usr/src/ku/selfhost.sh` makes it anew with itself, twice, and compares: 17 minutes on the board from an SD card, about 25 seconds in the emulator on an Apple silicon Mac with a high **Clock**. `sh /usr/src/ku/race/race.sh` compiles six programs and runs them against the same ones from GCC. [A tour](https://github.com/jl1nie/turboku/blob/main/DEMO.md). Images of v0.1.2 and before do not have ku.
+F9 compiles, F4 runs, F1 shows the keys, Alt-X ends. F8 runs one statement (F7 goes into functions too), Ctrl-F8 or `^K P` sets a line to stop at, and F4 goes on from there; `^K L` or F11 shows the instructions beside the text, with their cycles. [All about TurboKu](https://github.com/jl1nie/turboku/blob/main/tku/README.md). Without the editor: `ku hello.ku`, then `./hello`. The compiler is written in ku and its source is on the disk: `sh /usr/src/ku/selfhost.sh` makes it anew with itself, twice, and compares: about 20 minutes at the board's speed, about 25 seconds in the emulator on an Apple silicon Mac with a high **Clock**. `sh /usr/src/ku/race/race.sh` compiles six programs and runs them against the same ones from GCC. [A tour](https://github.com/jl1nie/turboku/blob/main/DEMO.md). Images of v0.1.2 and before do not have ku.
 
 **Before you stop or reset the machine**, end properly:
 

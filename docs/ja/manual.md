@@ -267,7 +267,7 @@ login: root
 # tku hello.ku
 ```
 
-F9 でコンパイル、F4 で実行します。F1 でキーの一覧を表示し、Alt+X で終了します。F8 で 1 文ずつ実行し（F7 は関数の中にも入ります）、Ctrl+F8 か `^K P` で停止する行を決めると、F4 でそこまで、また F4 で続きを実行します。`^K L` か F11 で、ソースの横に命令を表示します。詳しくは [TurboKu の説明](https://github.com/jl1nie/turboku/blob/main/docs/ja/tku.md)へ。エディタを使わないときは `ku hello.ku`、続けて `./hello` です。コンパイラは ku で書かれていて、ソースもディスクに入っています。`sh /usr/src/ku/selfhost.sh` を実行すると、セルフコンパイルを 2 回行い、結果が一致するかを確かめます（ボードで SD カードから 17 分。エミュレータなら、**Clock** を上げて Apple シリコンの Mac で約 25 秒）。`sh /usr/src/ku/race/race.sh` は、6 つのプログラムをその場でコンパイルし、GCC でコンパイルした C 版と速度を比べます。詳しくは[デモの手順](https://github.com/jl1nie/turboku/blob/main/docs/ja/DEMO.md)へ。v0.1.2 までのイメージには ku が入っていません。
+F9 でコンパイル、F4 で実行します。F1 でキーの一覧を表示し、Alt+X で終了します。F8 で 1 文ずつ実行し（F7 は関数の中にも入ります）、Ctrl+F8 か `^K P` で停止する行を決めると、F4 でそこまで、また F4 で続きを実行します。`^K L` か F11 で、ソースの横に命令とサイクル数を表示します。詳しくは [TurboKu の説明](https://github.com/jl1nie/turboku/blob/main/docs/ja/tku.md)へ。エディタを使わないときは `ku hello.ku`、続けて `./hello` です。コンパイラは ku で書かれていて、ソースもディスクに入っています。`sh /usr/src/ku/selfhost.sh` を実行すると、セルフコンパイルを 2 回行い、結果が一致するかを確かめます（ボードの速さで約 20 分。エミュレータなら、**Clock** を上げて Apple シリコンの Mac で約 25 秒）。`sh /usr/src/ku/race/race.sh` は、6 つのプログラムをその場でコンパイルし、GCC でコンパイルした C 版と速度を比べます。詳しくは[デモの手順](https://github.com/jl1nie/turboku/blob/main/docs/ja/DEMO.md)へ。v0.1.2 までのイメージには ku が入っていません。
 
 **止める前やリセットする前には**、終了処理をします。
 
