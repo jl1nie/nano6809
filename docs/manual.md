@@ -118,15 +118,15 @@ A change counts from the next **Boot**; the clock and the colour change at once.
 **System**
 
 - **Board** or **Emulator**: the real machine, or a 6809 on this computer. The emulator is chosen at the first start.
-- **Clock** (emulator): 6.5 MHz is about the speed of the real board, and **Real board speed** goes back to it. Faster uses more of the computer's CPU and battery; 1000 MHz means as fast as it can.
+- **Clock** (emulator): 6.5 MHz is about the speed of the real board, and **Real board speed** goes back to it. Faster uses more of the computer's CPU and battery; 1000 MHz means as fast as it can; what it reaches depends on your computer.
 - **NitrOS-9** or **FUZIX**: which system starts. An image shows by itself what it has; one that no image has is grey.
 - **Fill in the date and time**: answers the questions at a boot with this computer's time. On at first; without it, answer them yourself, or press Enter at each.
 
 **Boot from**
 
-- The list has your images, and with **Board** also **SD card**. Click a line to choose it. "boots" starts a system, "data only" can only be a second disk. **×** takes an image from another place off the list; the file stays.
-- **Images folder** opens the place for your images: `TangNano20K` in your documents. All images that you put there are in the list by themselves, and leave it when you take them out. New disks are saved there, unless you say otherwise. A new version of the app finds them again.
-- **Add an image…** puts image files from other places (`.img`, `.dsk`) in the list. You can also drop them on the window.
+- The list has your images, and with **Board** also **SD card**. Click a line to choose it. "boots" starts a system, "data only" can only be a second disk. **×** takes an image off the list; the file stays, and **Add an image…** brings it back.
+- **Images folder** opens the place for your images: `TangNano20K` in your documents. Images that you put there come into the list by themselves, and leave it when you take them out. New disks are saved there, unless you say otherwise. A new version of the app finds them again.
+- **Add an image…** puts image files (`.img`, `.dsk`) in the list, from any place. You can also drop them on the window.
 - **Save what the OS writes in the image**: clear it to try something without changing the image.
 - **Second disk**: one more disk for the system, `/usr/games` in FUZIX and `/d1` in NitrOS-9. **Another file…** takes a file that is not in the list; **New empty disk…** makes one of 4 MB for NitrOS-9.
 
@@ -267,7 +267,7 @@ login: root
 # tku hello.ku
 ```
 
-F9 compiles, F4 runs, F1 shows the keys, Alt-X ends. Without the editor: `ku hello.ku`, then `./hello`. The compiler is written in ku and its source is on the disk: `sh /usr/src/ku/selfhost.sh` makes it anew with itself, twice, and compares (17 minutes from an SD card). `sh /usr/src/ku/race/race.sh` compiles six programs and runs them against the same ones from GCC. [A tour](https://github.com/jl1nie/turboku/blob/main/DEMO.md). Images of v0.1.2 and before do not have ku.
+F9 compiles, F4 runs, F1 shows the keys, Alt-X ends. F8 runs one statement (F7 goes into functions too), Ctrl-F8 or `^K P` sets a line to stop at, and F4 goes on from there; `^K L` or F11 shows the instructions beside the text. [All about TurboKu](https://github.com/jl1nie/turboku/blob/main/tku/README.md). Without the editor: `ku hello.ku`, then `./hello`. The compiler is written in ku and its source is on the disk: `sh /usr/src/ku/selfhost.sh` makes it anew with itself, twice, and compares: 17 minutes on the board from an SD card, about 25 seconds in the emulator on an Apple silicon Mac with a high **Clock**. `sh /usr/src/ku/race/race.sh` compiles six programs and runs them against the same ones from GCC. [A tour](https://github.com/jl1nie/turboku/blob/main/DEMO.md). Images of v0.1.2 and before do not have ku.
 
 **Before you stop or reset the machine**, end properly:
 
@@ -309,7 +309,7 @@ OS9:chd /dd/examples
 OS9:tku hello.ku
 ```
 
-F9 compiles, F4 runs, Alt-X ends. Without the editor: `ku hello.ku`, then `/dd/examples/hello`. A program outside `/dd/cmds` needs its whole path.
+F9 compiles, F4 runs, Alt-X ends; the other keys, also those of the debugger, are as on FUZIX. Without the editor: `ku hello.ku`, then `/dd/examples/hello`. A program outside `/dd/cmds` needs its whole path.
 
 **A disk for your files.** The system disk has about 500 KB free. For more, choose **New empty disk…** as the **Second disk** in the settings (`nano6809-cli --new-disk data.dsk`), 4 MB. It is `/d1`:
 
