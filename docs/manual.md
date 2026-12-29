@@ -1,8 +1,8 @@
 English | [日本語](ja/manual.md)
 
-# Using the 6809 machine on a Tang Nano 20K
+# Using Nano6809
 
-For the release: the board, a USB cable and a PC. No SD card (it works with one, too) and no FPGA tools are needed. Without a board, the emulator in the app runs the same systems. An HDMI display is optional: the board shows its console there by itself ([more](#on-an-hdmi-display)).
+For the release. A PC is enough: the emulator in the app runs both systems. For the real machine you need a Tang Nano 20K and a USB cable, but no SD card (it works with one, too) and no FPGA tools. An HDMI display is optional: the board shows its console there by itself ([more](#on-an-hdmi-display)).
 
 ## The app: get it and start it
 
