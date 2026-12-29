@@ -1,32 +1,32 @@
 [English](../../README.md) | 日本語
 
-# rs6809-fpga
+# Nano6809
 
-**手のひらサイズの FPGA ボードが、自分だけの 6809 コンピュータになる。** Sipeed Tang Nano 20K の FPGA に作った 6809 で、NitrOS-9 と、小さな Unix の FUZIX が動く。PC とは USB ケーブル 1 本でつながる。
+**自分だけの 6809 コンピュータを、PC の中にも、手のひらサイズの FPGA ボードにも。** NitrOS-9 と、小さな Unix の FUZIX が、PC のエミュレータでも、Sipeed Tang Nano 20K の FPGA に作った 6809 でも動く。ボードと PC は USB ケーブル 1 本でつながる。（このリポジトリ rs6809-fpga には、アプリと FPGA の設計が入っている。）
 
-![NitrOS-9 で TurboKu を動かしている tn20k-gui](../tn20k-gui.png)
+![NitrOS-9 で TurboKu を動かしている nano6809](../nano6809.png)
 
 ## できること
 
 - **8 ビット機の OS を 2 つ使える。** 1980 年代の OS-9 を受け継ぐ NitrOS-9 Level 2（メモリ 1MB、BASIC09 付き）と、小さな機械のために今作られている Unix、FUZIX（シェル、`vi`、ゲーム付き）。速さは 6.5MHz の 6809 とほぼ同じ。
 - **本物の画面に映る。** 80 桁 25 行のアンバーの文字を、ボードが自分で HDMI に出す。端末も FPGA の回路で作ってある。
-- **その機械の上でプログラムを書ける。** エディタとコンパイラが一体の [TurboKu](#turboku6809-の上でプログラムを書く) が入っている。F9 でコンパイル、F4 で実行。
+- **その機械の上でプログラムを書ける。** エディタとコンパイラが一体の [TurboKu](#turbokuあの頃の-os-9-にこれがあったら) が、今回のリリースから入っている。F9 でコンパイル、F4 で実行。
 - **SD カードなしで始められる。** PC にあるイメージが、USB ケーブル経由でディスクになる。SD カードも使える。
-- **アプリ 1 つで済む。** `tn20k-gui`（Windows、macOS、Linux）が、ボードへの書き込み、OS の起動、端末、NitrOS-9 のディスクとのファイルのやり取りを受け持つ。NitrOS-9 のディスクも作れる。
+- **アプリ 1 つで済む。** `nano6809`（Windows、macOS、Linux）が、ボードへの書き込み、OS の起動、端末、NitrOS-9 のディスクとのファイルのやり取りを受け持つ。NitrOS-9 のディスクも作れる。
 - **ボードがなくても試せる。** アプリのエミュレータで同じイメージが動く。速さは、ボードと同じにも、PC の限界までにもできる。
 - **CPU の中を見られる。** [rs6809](https://github.com/jl1nie/rs6809) の ICE で FPGA の中の CPU を止め、1 命令ずつ進め、ブレークポイントを置ける（シミュレーションで確認済み。実機では未確認）。68000 の機械もある（こちらもシミュレーションのみ）。
 
 ## 試してみる
 
-1. [最新のリリース](https://github.com/jl1nie/rs6809-fpga/releases/latest)をダウンロードし、`tn20k-gui` を起動する。Windows、macOS（Apple シリコン）、Linux 用にそれぞれ 1 つのファイルがあり、必要なものは全部入っている。
+1. [最新のリリース](https://github.com/jl1nie/rs6809-fpga/releases/latest)をダウンロードし、`nano6809` を起動する。Windows、macOS（Apple シリコン）、Linux 用にそれぞれ 1 つのファイルがあり、必要なものは全部入っている。
 2. **Boot** を押すと、エミュレータで FUZIX が起動する。`root` でログインする。
 3. Tang Nano 20K があれば、歯車で **Board** を選び、**Write the board's flash…** で最初に 1 回だけ書き込む。あとは **Boot** で、同じものがボードの上で動く。
 
 Gowin の開発ツールは要らない（macOS と Linux では、3 の書き込みに openFPGALoader を使う）。手順はすべて、図の入った**[説明書](manual.md)**にある。
 
-## TurboKu：6809 の上でプログラムを書く
+## TurboKu：あの頃の OS-9 に、これがあったら
 
-もし、6809 にも Turbo Pascal があったら。それを形にしたのが **[TurboKu](https://github.com/jl1nie/turboku)** である。小さくてモダンな言語 `ku` のエディタ兼コンパイラで、すべてが 6809 の上で動く。エラーがあれば、カーソルがその行に飛ぶ。リリースの FUZIX のディスクにも、アプリで作る NitrOS-9 のディスクにも入っている。
+CP/M には Turbo Pascal があった。書いて、キーを押せば、すぐ動く。あの頃、6809 の OS-9 にもこんなのがあったらなあ。その思いを、何十年も遅れて形にしたのが **[TurboKu](https://github.com/jl1nie/turboku)** である。言語の `ku` は、誰も知らなくて当たり前の、小さくてモダンな新しい言語で、今回が初めてのリリースになる。エディタもコンパイラも 6809 の上で動き、エラーがあれば、カーソルがその行に飛ぶ。リリースの FUZIX のディスクにも、アプリで作る NitrOS-9 のディスクにも入っている。
 
 ```
 fn gcd(a: u16, b: u16) -> u16 {
@@ -73,12 +73,12 @@ HDMI コンソールとシリアルのディスクを入れる前に、6809 の�
 
 Tang Nano 20K の実機（2026 年 12 月 24 日。6809 のビットストリームを SRAM に書き、SD カードなし、ディスクは Windows の PC 上）：
 
-- USB シリアル経由で NitrOS-9 Level 2 が起動し、`mfree` は 952k。`tn20k` の起動からこの表示まで、921600 ボーで 3.0 秒、115200 ボーで 5.7 秒。先読み（1 回の要求で 4 セクタ、直近の 32 セクタをボードに保持）により、`dir` は 0.49 秒から 0.24 秒に、`cc1 hello.c` は 27 秒から 16 秒になった。ボードの USB チップは約 16ms ごとにしかデータを PC に渡さないので、要求の回数が効く。
+- USB シリアル経由で NitrOS-9 Level 2 が起動し、`mfree` は 952k。`nano6809-cli` の起動からこの表示まで、921600 ボーで 3.0 秒、115200 ボーで 5.7 秒。先読み（1 回の要求で 4 セクタ、直近の 32 セクタをボードに保持）により、`dir` は 0.49 秒から 0.24 秒に、`cc1 hello.c` は 27 秒から 16 秒になった。ボードの USB チップは約 16ms ごとにしかデータを PC に渡さないので、要求の回数が効く。
 - 2 台目のディスク（`--disk2`）：NitrOS-9 Level 2 の `/d1` と、FUZIX の `/dev/hda2`（ゲーム）。書いたファイルはリセット後も残っていた。FUZIX の `reboot` と、終了処理をせずに止めた後の点検も動いた。上流のままの FUZIX のカーネルは、ディスクを読み続けると 1 分以内に暴走した（3 回中 3 回）。MMU への書き込みとその控えの間にタイマー割り込みが入るため。パッチを当てると 9 分間動き続けた。
 - NitrOS-9 Level 1 で、`echo` で書いたファイルと `basic09`（23KB）の複製がリセット後も正しく残る（複製は全バイト一致）。
 - HDMI にコンソールがアンバーで出る。
 
-- Windows の `tn20k --write-flash`：ビットストリームのフラッシュへの書き込みと読み戻しでの照合が 37 秒。そのあと FPGA がフラッシュから起動し、NitrOS-9 Level 2 が動いた。
+- Windows の `nano6809-cli --write-flash`：ビットストリームのフラッシュへの書き込みと読み戻しでの照合が 37 秒。そのあと FPGA がフラッシュから起動し、NitrOS-9 Level 2 が動いた。
 
 実機で未確認：SD カード、ICE、保存したフラッシュの書き戻し、68000 の機械。
 
@@ -89,16 +89,16 @@ Tang Nano 20K の実機（2026 年 12 月 24 日。6809 のビットストリー
 [リリース](https://github.com/jl1nie/rs6809-fpga/releases)に、6809 の機械のビットストリームと PC 側のプログラムがある。Gowin EDA もほかのツールも要らない：
 
 1. ボードを USB でつなぐ。ネットにつながっていれば、FTDI のドライバは Windows が自動で入れる。ボードが見つからないときは [FTDI](https://ftdichip.com/drivers/) から入れる。
-2. `tn20k-gui` の歯車の「Write the board's flash…」で、ボードのフラッシュの今の内容を保存し、ビットストリームを書き込む。以後、ボードは電源を入れると 6809 の機械として起動する。保存したファイルをビットストリームとして選べば、元の内容に戻せる。
+2. `nano6809` の歯車の「Write the board's flash…」で、ボードのフラッシュの今の内容を保存し、ビットストリームを書き込む。以後、ボードは電源を入れると 6809 の機械として起動する。保存したファイルをビットストリームとして選べば、元の内容に戻せる。
 3. 設定（歯車）でディスクイメージを追加し、閉じて **Boot** を押す。リリースには、[ku](https://github.com/jl1nie/turboku) コンパイラとエディタ TurboKu を入れた FUZIX がある（`fuzix6809-system.img`。ゲームは 2 台目のディスク）。
 
-コマンドなら `tn20k --save-flash before.bin`、続けて `tn20k --write-flash rs6809fpga_6809.fs`。macOS（Apple Silicon）と Linux 用のプログラムもリリースにある（ビットストリームは別ファイル）。フラッシュへの書き込みには [openFPGALoader](https://github.com/trabucayre/openFPGALoader) を使う。macOS 版はボードで動くが、フラッシュへの書き込みは未確認。Linux 版はボードでは未確認。
+コマンドなら `nano6809-cli --save-flash before.bin`、続けて `nano6809-cli --write-flash rs6809fpga_6809.fs`。macOS（Apple Silicon）と Linux 用のプログラムもリリースにある（ビットストリームは別ファイル）。フラッシュへの書き込みには [openFPGALoader](https://github.com/trabucayre/openFPGALoader) を使う。macOS 版はボードで動くが、フラッシュへの書き込みは未確認。Linux 版はボードでは未確認。
 
 ### ディスクイメージ
 
 6809 の機械用の FUZIX は、ソースと一緒にリリースに入れてある。`sh fuzix6809/build.sh 出力先` で上流のソースから作れる（docker を使い、約 1 分）。FUZIX の Multicomp09 版に、パッチ `fuzix6809/multicomp09.patch` を 1 つ当てたもの。ku と TurboKu は、`tools/make-release.sh` が [turboku](https://github.com/jl1nie/turboku) の `demo/disk.sh` でこのディスクに入れる。
 
-NitrOS-9 はリリースに入れていない。代わりに `tn20k-gui` が、BASIC09、ku、TurboKu の入った Level 2 のディスクを手元の PC で作る（設定の **Make a NitrOS-9 disk…**）。[NitrOS-9 のキット](https://github.com/kyo-ta04/nitros9-basic09-starter-kit)の決まった版から NitrOS-9 のソースと BASIC09 をダウンロードし、内容を照合してから、内蔵の LWTOOLS のアセンブラで組み立てる。NitrOS-9 プロジェクトはライセンスを GPL version 2 としているが、元は Microware の OS-9 で、BASIC09 には「all rights reserved」とある。BASIC09 の再配布の許諾は見つからなかったので、できたディスクは人に渡さないこと。Microware C が入った（TurboKu はない）ディスクは、rs6809 で `python3 scripts/build-level2-disk.py --tools` を実行して作る。
+NitrOS-9 はリリースに入れていない。代わりに `nano6809` が、BASIC09、ku、TurboKu の入った Level 2 のディスクを手元の PC で作る（設定の **Make a NitrOS-9 disk…**）。[NitrOS-9 のキット](https://github.com/kyo-ta04/nitros9-basic09-starter-kit)の決まった版から NitrOS-9 のソースと BASIC09 をダウンロードし、内容を照合してから、内蔵の LWTOOLS のアセンブラで組み立てる。NitrOS-9 プロジェクトはライセンスを GPL version 2 としているが、元は Microware の OS-9 で、BASIC09 には「all rights reserved」とある。BASIC09 の再配布の許諾は見つからなかったので、できたディスクは人に渡さないこと。Microware C が入った（TurboKu はない）ディスクは、rs6809 で `python3 scripts/build-level2-disk.py --tools` を実行して作る。
 
 このためのファイルは `host/nitros9`（必要なファイルの一覧と変更点）と `host/lwasm` にある。その中の ku と TurboKu は `tools/turboku-dsk.sh` で更新する。`TN20K_KIT=https cargo test --features gui nitros9` で、ディスクを作り、起動し、その上でコンパイルするところまで試せる。
 
@@ -151,7 +151,7 @@ python3 tools/mksd68k.py sd68k.img \
 sudo dd if=sd68k.img of=/dev/sdX bs=1M conv=sparse,fsync
 ```
 
-FUZIX のカード、書き込みに使うソフト、`tn20k-gui` でカードから起動する手順は[説明書](manual.md#4-sd-カードで使う)にある。
+FUZIX のカード、書き込みに使うソフト、`nano6809` でカードから起動する手順は[説明書](manual.md#4-sd-カードで使う)にある。
 
 書き込みはカードに残る。書き戻せるようにイメージを残しておく。
 
@@ -163,12 +163,12 @@ FUZIX のカード、書き込みに使うソフト、`tn20k-gui` でカード�
 
 ```sh
 cd host && cargo build --release
-./target/release/tn20k --disk ../../rs6809/artifacts/level2-tools/multicomp09-level2-tools.img
+./target/release/nano6809-cli --disk ../../rs6809/artifacts/level2-tools/multicomp09-level2-tools.img
 ```
 
-ボードを探してリセットし、CamelForth のプロンプトで `NITROS9` を打ち（S2 のあとも同じ）、イメージを SD カードの代わりに見せる。既定は 921600 ボー。ゲストからは同じ SD 制御に見えるので、ROM もドライバもイメージもそのまま使える。書き込みはイメージに残る（`--discard` なら残さない）。壊れた転送や欠けた転送はやり直す。プログラムが止まると、機械は次のディスクアクセスで待ち、再び起動すると続く（`--no-reset`）。S1 で SD カードと 115200 ボーに戻る。ICE はこのプログラムにつなぐ：`rs6809 --fpga tcp:127.0.0.1:6820 --ice`。プロトコルは `common/serial_disk.v` に書いてある。この `tn20k` は古いビットストリームのボードにも使えるが、古い `tn20k` は新しいビットストリームには使えない。
+ボードを探してリセットし、CamelForth のプロンプトで `NITROS9` を打ち（S2 のあとも同じ）、イメージを SD カードの代わりに見せる。既定は 921600 ボー。ゲストからは同じ SD 制御に見えるので、ROM もドライバもイメージもそのまま使える。書き込みはイメージに残る（`--discard` なら残さない）。壊れた転送や欠けた転送はやり直す。プログラムが止まると、機械は次のディスクアクセスで待ち、再び起動すると続く（`--no-reset`）。S1 で SD カードと 115200 ボーに戻る。ICE はこのプログラムにつなぐ：`rs6809 --fpga tcp:127.0.0.1:6820 --ice`。プロトコルは `common/serial_disk.v` に書いてある。この `nano6809-cli` は古いビットストリームのボードにも使えるが、古い `nano6809-cli` は新しいビットストリームには使えない。
 
-ディスクは、rs6809 で `python3 scripts/build-level2-disk.py --tools` を実行して作る Level 2 のものを使う。BASIC09、Microware C、行エディタの `edit`、`dir`、`list`、`copy`、`makdir`、`free` などが入っている（`basic09`、`cc1`、`edit` と、これらの大半は実機で確認）。起動時に日時を聞かれるが、`tn20k` が PC の時計で答える（`--no-clock` で答えない）。`--tools` を付けないディスクのコマンドはごく少ない。`edit` の例（行の先頭に空白を置くと、その行を追加する）：
+ディスクは、rs6809 で `python3 scripts/build-level2-disk.py --tools` を実行して作る Level 2 のものを使う。BASIC09、Microware C、行エディタの `edit`、`dir`、`list`、`copy`、`makdir`、`free` などが入っている（`basic09`、`cc1`、`edit` と、これらの大半は実機で確認）。起動時に日時を聞かれるが、`nano6809-cli` が PC の時計で答える（`--no-clock` で答えない）。`--tools` を付けないディスクのコマンドはごく少ない。`edit` の例（行の先頭に空白を置くと、その行を追加する）：
 
 ```text
 OS9:edit /dd/memo
@@ -179,9 +179,9 @@ E:c/first/FIRST/
 E:q
 ```
 
-### ウィンドウ版：`tn20k-gui`
+### ウィンドウ版：`nano6809`
 
-`tn20k` と同じことをウィンドウで行う（Windows、macOS、Linux。`make gui`、または `host/` で `cargo build --release --features gui`）：
+`nano6809-cli` と同じことをウィンドウで行う（Windows、macOS、Linux。`make gui`、または `host/` で `cargo build --release --features gui`）：
 
 端末そのもので、VT100 の罫線（`ESC ( 0`）も出る。フォントは HDMI と同じ。表示は英語。
 
@@ -201,13 +201,13 @@ E:q
 
 ### デモ：BASIC09 でマンデルブロ集合
 
-NitrOS-9 の BASIC09 で、マンデルブロ集合を文字で描く。PC の端末と、HDMI のアンバーの画面の両方に出る。起動、BASIC09 の開始、プログラムの打ち込み、実行まで `tn20k` に任せられる。実機で約 36 秒：
+NitrOS-9 の BASIC09 で、マンデルブロ集合を文字で描く。PC の端末と、HDMI のアンバーの画面の両方に出る。起動、BASIC09 の開始、プログラムの打ち込み、実行まで `nano6809-cli` に任せられる。実機で約 36 秒：
 
 ```sh
-tn20k --disk multicomp09-level2-tools.img --discard --script examples/mandelbrot.tsv --until Ready
+nano6809-cli --disk multicomp09-level2-tools.img --discard --script examples/mandelbrot.tsv --until Ready
 ```
 
-`--discard` を付けるとディスクイメージは変わらない。自分で打つときは `--script` を付けずに `tn20k --disk multicomp09-level2-tools.img` で起動し、`OS9:` が出たら次のように入力する（BASIC09 のプロンプトは `B:`、エディタは `E:`）：
+`--discard` を付けるとディスクイメージは変わらない。自分で打つときは `--script` を付けずに `nano6809-cli --disk multicomp09-level2-tools.img` で起動し、`OS9:` が出たら次のように入力する（BASIC09 のプロンプトは `B:`、エディタは `E:`）：
 
 ```text
 OS9:basic09
@@ -326,7 +326,7 @@ cd sim/build
 
 ### 実機での最初の確認
 
-1. カードなしで 6809 のビットストリームを書き、`tn20k` をディスクイメージ付きで起動するか端末ソフトをつなぎ、USB シリアルと HDMI に CamelForth の表示が出ること（出なければピンと BL616 のファームウェア）。
+1. カードなしで 6809 のビットストリームを書き、`nano6809-cli` をディスクイメージ付きで起動するか端末ソフトをつなぎ、USB シリアルと HDMI に CamelForth の表示が出ること（出なければピンと BL616 のファームウェア）。
 2. NitrOS-9 のカードを入れて `NITROS9`。読めない、データがおかしいときは、まず SDRAM の読み込みタイミング（`common/sdram.v` の `S_WAIT` の phase 2）。
 3. ICE をつなぐ：`rs6809 --fpga /dev/ttyUSB1 --ice`。
 

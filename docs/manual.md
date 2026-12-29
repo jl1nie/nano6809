@@ -6,17 +6,17 @@ For the release: the board, a USB cable and a PC. No SD card (it works with one,
 
 ## The app: get it and start it
 
-Take the archive for your computer from the [release](https://github.com/jl1nie/rs6809-fpga/releases/latest). Everything is in it: the app `tn20k-gui`, FUZIX with its games, the bitstream for the board, and this manual. The programs are not signed, so the system may ask at the first start.
+Take the archive for your computer from the [release](https://github.com/jl1nie/rs6809-fpga/releases/latest). Everything is in it: the app `nano6809`, FUZIX with its games, the bitstream for the board, and this manual. The programs are not signed, so the system may ask at the first start.
 
-- **Windows**, `tn20k-…-windows-x64.zip`: right-click it, **Extract All…**, and start `tn20k-gui.exe` in the new folder, not inside the zip. If Windows shows "Windows protected your PC": **More info**, then **Run anyway**.
-- **macOS** with Apple silicon, `tn20k-macos-arm64.tar.gz`: a double click unpacks it. Then in Terminal, in the folder where it is:
+- **Windows**, `nano6809-…-windows-x64.zip`: right-click it, **Extract All…**, and start `nano6809.exe` in the new folder, not inside the zip. If Windows shows "Windows protected your PC": **More info**, then **Run anyway**.
+- **macOS** with Apple silicon, `nano6809-macos-arm64.tar.gz`: a double click unpacks it. Then in Terminal, in the folder where it is:
 
   ```sh
-  xattr -dr com.apple.quarantine tn20k-macos-arm64
-  tn20k-macos-arm64/tn20k-gui
+  xattr -dr com.apple.quarantine nano6809-macos-arm64
+  nano6809-macos-arm64/nano6809
   ```
 
-- **Linux**, `tn20k-linux-x64.tar.gz`: `tar xzf tn20k-linux-x64.tar.gz`, then `tn20k-linux-x64/tn20k-gui`. For the board your user needs access to the serial port, in most systems the group `dialout`.
+- **Linux**, `nano6809-linux-x64.tar.gz`: `tar xzf nano6809-linux-x64.tar.gz`, then `nano6809-linux-x64/nano6809`. For the board your user needs access to the serial port, in most systems the group `dialout`.
 
 Leave the files together in that folder: at the first start the app finds FUZIX and its games beside itself.
 
@@ -36,7 +36,7 @@ The bitstream, `rs6809fpga_6809.fs`, makes the FPGA a 6809 computer. It is writt
 ![Writing the board's flash](gui-flash.png)
 
 1. Connect the board by USB. Close other programs that use it.
-2. In `tn20k-gui`: the cog, **Board**, and at the bottom **Write the board's flash…**.
+2. In `nano6809`: the cog, **Board**, and at the bottom **Write the board's flash…**.
 3. **Bitstream** must say `rs6809fpga_6809.fs`. If it says "none": **Choose…**.
 4. Leave **First save what is in the flash now** on, press **Choose place…** and say where to save. Keep this file: it is the way back to the maker's design.
 5. **Write to the board**. Do not unplug the board while it works; saving and writing take a minute or more.
@@ -47,20 +47,20 @@ The bitstream, `rs6809fpga_6809.fs`, makes the FPGA a 6809 computer. It is writt
 With the command line, on Windows: open the folder of the programs in Explorer, type `powershell` in its address bar and press Enter. Then:
 
 ```powershell
-.\tn20k.exe --save-flash before.bin
-.\tn20k.exe --write-flash rs6809fpga_6809.fs
+.\nano6809-cli.exe --save-flash before.bin
+.\nano6809-cli.exe --write-flash rs6809fpga_6809.fs
 ```
 
 On macOS and Linux:
 
 ```sh
-tn20k --save-flash before.bin
-tn20k --write-flash rs6809fpga_6809.fs
+nano6809-cli --save-flash before.bin
+nano6809-cli --write-flash rs6809fpga_6809.fs
 ```
 
 ## 2. Start a system
 
-A system needs a disk. There are three ways, and all of them use `tn20k-gui`:
+A system needs a disk. There are three ways, and all of them use `nano6809`:
 
 | | Disk | Needs |
 |---|---|---|
@@ -70,7 +70,7 @@ A system needs a disk. There are three ways, and all of them use `tn20k-gui`:
 
 **FUZIX, the first time:**
 
-1. Start `tn20k-gui`. FUZIX is chosen already, with its games as the second disk. If the list has other images: the cog, **Add an image…**, and choose `fuzix6809-system.img`.
+1. Start `nano6809`. FUZIX is chosen already, with its games as the second disk. If the list has other images: the cog, **Add an image…**, and choose `fuzix6809-system.img`.
 2. It runs on the emulator at first. With a board, written as in [section 1](#1-write-the-machine-to-the-board-once): the cog, **Board**, **Close**.
 3. Press **Boot**. The program resets the machine and types `FUZIX` for you.
 4. The date and the time are filled in for you. At `login:` type `root`.
@@ -90,9 +90,9 @@ The board itself has a screen. Connect a display or a TV to its HDMI connector, 
 
 If the display stays black: is the bitstream written ([section 1](#1-write-the-machine-to-the-board-once)), and does the display take 720x480 (480p)? Try another input, cable or display.
 
-## 3. The app: `tn20k-gui`
+## 3. The app: `nano6809`
 
-![tn20k-gui with TurboKu on NitrOS-9, on the emulator](tn20k-gui.png)
+![nano6809 with TurboKu on NitrOS-9, on the emulator](nano6809.png)
 
 The window is the machine's terminal, a VT100. Click it and type. What Boot would start, or what runs, is written beside the buttons.
 
@@ -163,23 +163,23 @@ NitrOS-9 is not in the release. This makes a disk of it on your computer: Level 
 
 F1-F12, Home, End, Ins, PgUp, PgDn and Alt with a letter send the codes of xterm (F1 `ESC O P`, F9 `ESC [ 2 0 ~`, Alt-F `ESC f`), for programs that use them. F1-F12 with Shift, Alt or Ctrl do so too (Ctrl-F9 `ESC [ 2 0 ; 5 ~`).
 
-### The command line: `tn20k`
+### The command line: `nano6809-cli`
 
 The same for a terminal of your own, with the board only:
 
 ```sh
-tn20k --disk fuzix6809-system.img --disk2 fuzix6809-games.img
+nano6809-cli --disk fuzix6809-system.img --disk2 fuzix6809-games.img
 ```
 
 On Windows, in PowerShell in the folder of the programs. `--list` shows the ports; the board is found by itself, and `--port` is for when it is not:
 
 ```powershell
-.\tn20k.exe --list
-.\tn20k.exe --disk fuzix6809-system.img --disk2 fuzix6809-games.img
-.\tn20k.exe --port COM5 --disk fuzix6809-system.img
+.\nano6809-cli.exe --list
+.\nano6809-cli.exe --disk fuzix6809-system.img --disk2 fuzix6809-games.img
+.\nano6809-cli.exe --port COM5 --disk fuzix6809-system.img
 ```
 
-`--discard` leaves the images as they are. It fills in the date and time (`--no-clock`: it does not). S2 on the board resets, Ctrl-] ends. `tn20k --help` has the rest.
+`--discard` leaves the images as they are. It fills in the date and time (`--no-clock`: it does not). S2 on the board resets, Ctrl-] ends. `nano6809-cli --help` has the rest.
 
 ## 4. With an SD card
 
@@ -234,7 +234,7 @@ dd if=fuzix6809-games.img of=card.img bs=512 seek=266240 conv=notrunc
 ### Start from the card
 
 1. Put the card in the board's slot and connect the board by USB.
-2. In `tn20k-gui`: the cog, **Board**, and in **Boot from** the line **SD card**.
+2. In `nano6809`: the cog, **Board**, and in **Boot from** the line **SD card**.
 3. Choose the system that is on the card: **NitrOS-9**, **FUZIX**, or **CamelForth only**, which types nothing. The app cannot see what is on the card.
 4. **Close**, then **Boot**.
 
@@ -311,7 +311,7 @@ OS9:tku hello.ku
 
 F9 compiles, F4 runs, Alt-X ends. Without the editor: `ku hello.ku`, then `/dd/examples/hello`. A program outside `/dd/cmds` needs its whole path.
 
-**A disk for your files.** The system disk has about 500 KB free. For more, choose **New empty disk…** as the **Second disk** in the settings (`tn20k --new-disk data.dsk`), 4 MB. It is `/d1`:
+**A disk for your files.** The system disk has about 500 KB free. For more, choose **New empty disk…** as the **Second disk** in the settings (`nano6809-cli --new-disk data.dsk`), 4 MB. It is `/d1`:
 
 ```text
 OS9:makdir /d1/WORK
@@ -327,7 +327,7 @@ With your files on `/d1`, a new system disk does not touch them. Level 1 images 
 | | |
 |---|---|
 | "the board does not answer" | Try again once. If it stays, unplug the board's USB cable and plug it in again: its USB chip can stop. After that: is the bitstream written, and is another program using the port? |
-| The board is not found | FTDI's driver; another USB cable (some only carry power); `tn20k --list`. On Windows the Device Manager must show a "USB Serial Port (COM…)" under Ports |
+| The board is not found | FTDI's driver; another USB cable (some only carry power); `nano6809-cli --list`. On Windows the Device Manager must show a "USB Serial Port (COM…)" under Ports |
 | `FUZIX` or `NITROS9` is typed, but nothing starts | The image is not for this machine; its line in the list must say "boots" |
 | The screen stops while the PC program is closed | The machine waits for its disk. Start again |
 | The SD card does not start | It is written with an `.img`, over the whole card, and not copied as a file? Is the system chosen that is on it? Try another card |

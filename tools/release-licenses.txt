@@ -12,7 +12,7 @@ In the bitstream:
   Rodriguez, GPL-3.0-or-later, as changed for Multicomp09 by Neal Crook
   (https://github.com/nealcrook/multicomp6809). Its source is in the
   directory camelforth-6809; the ROM is 6809M.bin there. The emulator in
-  tn20k-gui has it too.
+  nano6809 has it too.
 - The console font: Spleen, BSD-2-Clause, spleen.txt.
 
 FUZIX (fuzix6809-system.img, fuzix6809-games.img): the kernel is GPL-2.0, the
@@ -28,7 +28,7 @@ TURBOKU-LICENSE.txt. Source: https://github.com/jl1nie/turboku at commit
 The C programs in /usr/src/ku/race/c are from there too (MIT), linked with
 FUZIX's library (LGPL-2), whose source is in fuzix6809-source.tar.gz.
 
-In tn20k-gui, for "Make a NitrOS-9 disk...":
+In nano6809, for "Make a NitrOS-9 disk...":
 - LWTOOLS' assembler, lwasm 4.25: (C) William Astle, GPL-3.0-or-later. Its
   source is in host/lwasm at the tag above; https://www.lwtools.ca
 - The ku compiler and TurboKu for NitrOS-9: MIT, as above; the commit is in

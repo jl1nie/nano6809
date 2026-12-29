@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::fs::File;
 use std::io;
 use std::time::{Duration, Instant};
-use tn20k::image::{Image, SECTOR};
+use nano6809::image::{Image, SECTOR};
 
 /// About as fast as the board: programs that take it 16.2 s take 104.8 s at 1 MHz.
 pub const BOARD_MHZ: f32 = 6.5;
@@ -286,7 +286,7 @@ pub(crate) mod tests {
 
     #[test]
     fn forth_reads_and_writes_the_disk() {
-        let p = std::env::temp_dir().join(format!("tn20k-iss-{}.img", std::process::id()));
+        let p = std::env::temp_dir().join(format!("nano6809-iss-{}.img", std::process::id()));
         std::fs::write(&p, vec![0x41; 8 * SECTOR]).unwrap();
         let path = p.to_str().unwrap();
         let mut iss = Iss::new(path, Image::open(path, true).unwrap(), BOARD_MHZ).unwrap();
@@ -316,7 +316,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_clock_changes_and_the_timer_does_not() {
-        let p = std::env::temp_dir().join(format!("tn20k-iss-clock-{}.img", std::process::id()));
+        let p = std::env::temp_dir().join(format!("nano6809-iss-clock-{}.img", std::process::id()));
         std::fs::write(&p, [0; SECTOR]).unwrap();
         let path = p.to_str().unwrap();
         let mut iss = Iss::new(path, Image::open(path, false).unwrap(), 1.0).unwrap();
@@ -339,7 +339,7 @@ pub(crate) mod tests {
     #[test]
     fn the_systems_of_an_image_start() {
         let Ok(path) = std::env::var("TN20K_IMAGE") else { return };
-        for word in tn20k::rbf::boot_words(&path).unwrap() {
+        for word in nano6809::rbf::boot_words(&path).unwrap() {
             let mut iss = Iss::new(&path, Image::open(&path, false).unwrap(), BOARD_MHZ).unwrap();
             wait(&mut iss, "CamelForth", 5);
             iss.keys(format!("{word}\r").as_bytes());

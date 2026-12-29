@@ -125,7 +125,7 @@ mod tests {
 
     #[test]
     fn a_bare_disk_is_served_as_a_card() {
-        let p = std::env::temp_dir().join(format!("tn20k-image-{}", std::process::id()));
+        let p = std::env::temp_dir().join(format!("nano6809-image-{}", std::process::id()));
         let mut d: Vec<u8> = (0..8 * LSN).map(|i| (i / LSN) as u8).collect();
         d[..11].copy_from_slice(&[0, 0, 8, 0, 0, 1, 0, 1, 0, 0, 2]);
         std::fs::write(&p, &d).unwrap();
@@ -148,7 +148,7 @@ mod tests {
 
     #[test]
     fn the_second_disk_is_where_its_system_looks() {
-        let p = |n: &str| std::env::temp_dir().join(format!("tn20k-{n}-{}", std::process::id()));
+        let p = |n: &str| std::env::temp_dir().join(format!("nano6809-{n}-{}", std::process::id()));
         let (one, two, card, fz) = (p("one"), p("two"), p("card"), p("fz"));
         let s = |p: &std::path::PathBuf| p.to_str().unwrap().to_string();
         std::fs::write(&one, crate::rbf::blank(2880, "ONE")).unwrap();

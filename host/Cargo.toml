@@ -1,16 +1,17 @@
 [package]
-name = "tn20k"
+name = "nano6809"
 version = "0.1.5"
 edition = "2021"
-description = "Console, disk and ICE door for rs6809-fpga over the Tang Nano 20K's USB serial port"
+description = "A 6809 computer, on the desktop or on the FPGA of a Tang Nano 20K"
+default-run = "nano6809-cli"
 license = "GPL-3.0-or-later"
 
 [[bin]]
-name = "tn20k"
+name = "nano6809-cli"
 path = "src/main.rs"
 
 [[bin]]
-name = "tn20k-gui"
+name = "nano6809"
 path = "src/gui.rs"
 required-features = ["gui"]
 

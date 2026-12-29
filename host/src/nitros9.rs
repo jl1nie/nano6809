@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tn20k::rbf::{to_os9_text, Volume, FILE_ATTR, PROGRAM_ATTR};
+use nano6809::rbf::{to_os9_text, Volume, FILE_ATTR, PROGRAM_ATTR};
 
 pub const KIT: &str = "https://raw.githubusercontent.com/kyo-ta04/nitros9-basic09-starter-kit/bf60370cfa180636cde3ee305d089d94872de82a";
 const KIT_PAGE: &str = "github.com/kyo-ta04/nitros9-basic09-starter-kit";
@@ -272,7 +272,7 @@ fn disk(made: &[Vec<u8>], basic09: Vec<u8>, date: [u8; 5]) -> std::io::Result<Ve
 fn make(kit: &str, command: fn() -> std::io::Result<Command>, date: [u8; 5], look: &mut dyn FnMut(&str, f32) -> Result<(), String>) -> Result<Vec<u8>, String> {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("tn20k-nitros9-{}-{n}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("nano6809-nitros9-{}-{n}", std::process::id()));
     std::fs::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let r = download(kit, &dir, look).and_then(|()| {
         let made = assemble(&dir, command, look)?;
@@ -416,7 +416,7 @@ pub(crate) mod tests {
     }
 
     fn temp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("tn20k-nitros9-test-{}-{name}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("nano6809-nitros9-test-{}-{name}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         d
     }
@@ -486,8 +486,8 @@ pub(crate) mod tests {
             std::fs::copy(&image, to).unwrap();
         }
         let path = image.to_str().unwrap();
-        assert_eq!(tn20k::rbf::boot_words(path).unwrap(), ["NITROS9"]);
-        let mut m = crate::iss::Iss::new(path, tn20k::image::Image::open(path, true).unwrap(), crate::iss::BOARD_MHZ).unwrap();
+        assert_eq!(nano6809::rbf::boot_words(path).unwrap(), ["NITROS9"]);
+        let mut m = crate::iss::Iss::new(path, nano6809::image::Image::open(path, true).unwrap(), crate::iss::BOARD_MHZ).unwrap();
         wait(&mut m, "CamelForth", 5);
         let mut say = |keys: &str, answer: &str| {
             m.keys(format!("{keys}\r").as_bytes());

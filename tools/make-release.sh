@@ -8,7 +8,7 @@
 # FUZIX_SRC is WORK/fuzix6809-source of that build.sh run: its library and docker
 # image make the C programs that ku runs against.
 # DIST: another directory than dist, which is made anew.
-# BIN: where tn20k.exe and tn20k-gui.exe are already; then Windows' cargo is not
+# BIN: where nano6809-cli.exe and nano6809.exe are already; then Windows' cargo is not
 # used, and this runs on any Linux: .github/workflows/release.yml does so.
 set -eu
 cd "$(dirname "$0")/.."
@@ -47,15 +47,15 @@ FLAGS="'-Ctarget-feature=+crt-static', '--remap-path-prefix=$H=home', '--remap-p
 BIN=host/target/release-windows/x86_64-pc-windows-msvc/release
 
 for u in "$(id -un)" "$(basename "$(dirname "$(dirname "$(dirname "$CARGO")")")")"; do
-	! grep -qaiF -e "\\$u\\" -e "/$u/" $BIN/tn20k.exe $BIN/tn20k-gui.exe || { echo "the programs name the user $u" >&2; exit 1; }
+	! grep -qaiF -e "\\$u\\" -e "/$u/" $BIN/nano6809-cli.exe $BIN/nano6809.exe || { echo "the programs name the user $u" >&2; exit 1; }
 done
 fi
 
-N=tn20k-$V-windows-x64
+N=nano6809-$V-windows-x64
 rm -rf "$DIST"
 mkdir -p $DIST/$N/LICENSES
 D=$DIST/$N
-cp $BIN/tn20k.exe $BIN/tn20k-gui.exe $FS $D/
+cp $BIN/nano6809-cli.exe $BIN/nano6809.exe $FS $D/
 sed 's/$/\r/' tools/release-readme.txt > $D/README.txt
 sed "s/@TAG@/$V/; s/@COMMIT@/$(git rev-parse HEAD)/; s/@KU@/$(git -C "$TURBOKU" rev-parse HEAD)/; s/\$/\r/" tools/release-licenses.txt > $D/LICENSES/README.txt
 cp LICENSE $D/LICENSES/GPL-3.0.txt

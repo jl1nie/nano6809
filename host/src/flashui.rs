@@ -2,7 +2,7 @@
 use eframe::egui::{self, vec2, Color32, RichText};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use tn20k::flash::{self, Progress};
+use nano6809::flash::{self, Progress};
 
 /// The bitstream that comes with the program, next to it.
 const OURS: &str = "rs6809fpga_6809.fs";
