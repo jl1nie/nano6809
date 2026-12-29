@@ -6,7 +6,7 @@ For the release: the board, a USB cable and a PC. No SD card (it works with one,
 
 ## The app: get it and start it
 
-Take the archive for your computer from the [release](https://github.com/jl1nie/rs6809-fpga/releases/latest). Everything is in it: the app `nano6809`, FUZIX with its games, the bitstream for the board, and this manual. The programs are not signed, so the system may ask at the first start.
+Take the archive for your computer from the [release](https://github.com/jl1nie/nano6809/releases/latest). Everything is in it: the app `nano6809`, FUZIX with its games, the bitstream for the board, and this manual. The programs are not signed, so the system may ask at the first start.
 
 - **Windows**, `nano6809-…-windows-x64.zip`: right-click it, **Extract All…**, and start `nano6809.exe` in the new folder, not inside the zip. If Windows shows "Windows protected your PC": **More info**, then **Run anyway**.
 - **macOS** with Apple silicon, `nano6809-macos-arm64.tar.gz`: a double click unpacks it. Then in Terminal, in the folder where it is:

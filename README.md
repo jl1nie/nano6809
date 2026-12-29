@@ -2,7 +2,7 @@ English | [日本語](docs/ja/README.md)
 
 # Nano6809
 
-**A 6809 computer of your own, on your desktop or on a small FPGA board.** NitrOS-9 and FUZIX, a Unix, run in an emulator on your PC, or on a 6809 in the FPGA of a Sipeed Tang Nano 20K. One USB cable to the board is enough. (This repository, rs6809-fpga, has the app and the FPGA design.)
+**A 6809 computer of your own, on your desktop or on a small FPGA board.** NitrOS-9 and FUZIX, a Unix, run in an emulator on your PC, or on a 6809 in the FPGA of a Sipeed Tang Nano 20K. One USB cable to the board is enough. This repository has the app and the FPGA design.
 
 ![nano6809 with TurboKu on NitrOS-9](docs/nano6809.png)
 
@@ -18,7 +18,7 @@ English | [日本語](docs/ja/README.md)
 
 ## Try it
 
-1. Get the [latest release](https://github.com/jl1nie/rs6809-fpga/releases/latest) and start `nano6809`. There is one archive for each of Windows, macOS (Apple silicon) and Linux, with everything in it.
+1. Get the [latest release](https://github.com/jl1nie/nano6809/releases/latest) and start `nano6809`. There is one archive for each of Windows, macOS (Apple silicon) and Linux, with everything in it.
 2. Press **Boot**. FUZIX starts, on the emulator; log in as `root`.
 3. With a Tang Nano 20K: the cog, **Board**, and **Write the board's flash…**, once. Then **Boot** starts the same on the board.
 
@@ -100,7 +100,7 @@ tests/    console scripts, ice_test.py
 
 **[The manual](docs/manual.md)** goes from the first connection to FUZIX and NitrOS-9 with a second disk. In short:
 
-A [release](https://github.com/jl1nie/rs6809-fpga/releases) has the 6809 machine's bitstream and the PC programs. Neither Gowin EDA nor other tools are needed:
+A [release](https://github.com/jl1nie/nano6809/releases) has the 6809 machine's bitstream and the PC programs. Neither Gowin EDA nor other tools are needed:
 
 1. Connect the board by USB. Windows installs FTDI's driver by itself when it is online; if no board is found, get it from [FTDI](https://ftdichip.com/drivers/).
 2. In `nano6809`, the cog, "Write the board's flash…" saves what is in the board's flash and writes the bitstream there. From then on the board starts as the 6809 machine. The saved file, chosen as the bitstream, puts the old contents back.

@@ -1,7 +1,7 @@
 The bitstream (rs6809fpga_6809.fs) and the programs are GPL-3.0-or-later;
 the text is in GPL-3.0.txt. There is no warranty.
 
-Source: https://github.com/jl1nie/rs6809-fpga at tag @TAG@
+Source: https://github.com/jl1nie/nano6809 at tag @TAG@
 (commit @COMMIT@).
 
 In the bitstream:
@@ -20,7 +20,7 @@ library LGPL-2, the programs have licences of their own: FUZIX-LICENCE.txt and
 FUZIX-CREDITS.txt. The images are separate works beside the programs here.
 Their complete source is fuzix6809-source.tar.gz of the same release:
 https://github.com/EtchedPixels/FUZIX at the commit named in its
-README.rs6809-fpga, with multicomp09.patch.
+README.nano6809, with multicomp09.patch.
 
 The ku compiler and TurboKu, on the disk in fuzix6809-system.img: MIT licence,
 TURBOKU-LICENSE.txt. Source: https://github.com/jl1nie/turboku at commit

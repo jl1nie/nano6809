@@ -1,6 +1,6 @@
 Nano6809: a 6809 computer, on your desktop or on a Tang Nano 20K
 ================================================================
-https://github.com/jl1nie/rs6809-fpga
+https://github.com/jl1nie/nano6809
 
   nano6809               the window: writes the board's flash, boots images,
                          shows the console, copies files

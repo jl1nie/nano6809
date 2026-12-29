@@ -29,7 +29,7 @@ sed -i -E '/\/(adv|myst)[0-9]/d; s/^if-file +adv01/if-file  startrek/' Applicati
 sed -i -E 's/(adv|myst)[0-9]+[ab]?\.c//g' Applications/games/Makefile.common
 sed -i -E '/^APPS =/s/ cave / /' Applications/Makefile
 cp "$HERE/build.sh" "$HERE/split.py" "$HERE/Dockerfile" "$HERE/multicomp09.patch" .
-cat > README.rs6809-fpga <<EOF
+cat > README.nano6809 <<EOF
 FUZIX at commit $COMMIT, changed by multicomp09.patch and
 without BCPL, cave and the games adv* and myst*, as build.sh does it.
 In this tree, build with the commands build.sh runs in docker.

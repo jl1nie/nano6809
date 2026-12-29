@@ -2,7 +2,7 @@
 
 # Nano6809
 
-**自分だけの 6809 コンピュータを、PC の中にも、手のひらサイズの FPGA ボードにも。** NitrOS-9 と、小さな Unix の FUZIX が、PC のエミュレータでも、Sipeed Tang Nano 20K の FPGA に作った 6809 でも動く。ボードと PC は USB ケーブル 1 本でつながる。（このリポジトリ rs6809-fpga には、アプリと FPGA の設計が入っている。）
+**自分だけの 6809 コンピュータを、PC の中にも、手のひらサイズの FPGA ボードにも。** NitrOS-9 と、小さな Unix の FUZIX が、PC のエミュレータでも、Sipeed Tang Nano 20K の FPGA に作った 6809 でも動く。ボードと PC は USB ケーブル 1 本でつながる。このリポジトリには、アプリと FPGA の設計が入っている。
 
 ![NitrOS-9 で TurboKu を動かしている nano6809](../nano6809.png)
 
@@ -18,7 +18,7 @@
 
 ## 試してみる
 
-1. [最新のリリース](https://github.com/jl1nie/rs6809-fpga/releases/latest)をダウンロードし、`nano6809` を起動する。Windows、macOS（Apple シリコン）、Linux 用にそれぞれ 1 つのファイルがあり、必要なものは全部入っている。
+1. [最新のリリース](https://github.com/jl1nie/nano6809/releases/latest)をダウンロードし、`nano6809` を起動する。Windows、macOS（Apple シリコン）、Linux 用にそれぞれ 1 つのファイルがあり、必要なものは全部入っている。
 2. **Boot** を押すと、エミュレータで FUZIX が起動する。`root` でログインする。
 3. Tang Nano 20K があれば、歯車で **Board** を選び、**Write the board's flash…** で最初に 1 回だけ書き込む。あとは **Boot** で、同じものがボードの上で動く。
 
@@ -86,7 +86,7 @@ Tang Nano 20K の実機（2026 年 12 月 24 日。6809 のビットストリー
 
 **[マニュアル](manual.md)** に、最初の接続から、FUZIX と NitrOS-9 を 2 台目のディスク付きで使うところまでを書いてある。要点は次のとおり。
 
-[リリース](https://github.com/jl1nie/rs6809-fpga/releases)に、6809 の機械のビットストリームと PC 側のプログラムがある。Gowin EDA もほかのツールも要らない：
+[リリース](https://github.com/jl1nie/nano6809/releases)に、6809 の機械のビットストリームと PC 側のプログラムがある。Gowin EDA もほかのツールも要らない：
 
 1. ボードを USB でつなぐ。ネットにつながっていれば、FTDI のドライバは Windows が自動で入れる。ボードが見つからないときは [FTDI](https://ftdichip.com/drivers/) から入れる。
 2. `nano6809` の歯車の「Write the board's flash…」で、ボードのフラッシュの今の内容を保存し、ビットストリームを書き込む。以後、ボードは電源を入れると 6809 の機械として起動する。保存したファイルをビットストリームとして選べば、元の内容に戻せる。

@@ -1,4 +1,4 @@
-# rs6809-fpga: the Tang Nano 20K machines of rs6809.
+# nano6809: the Tang Nano 20K machines of rs6809.
 #
 #   make rom6809 ROM=path/to/6809M.bin   the 6809 boot ROM (NitrOS-9 kit) -> m6809/rom6809.hex
 #   make rom68k                          the 68000 boot ROM and ICE stub   -> m68k/rom/*.hex

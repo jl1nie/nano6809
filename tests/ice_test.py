@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ice_test.py: rs6809's ICE on a simulated rs6809-fpga machine.
+"""ice_test.py: rs6809's ICE on a simulated machine of nano6809.
 
 Starts the Verilator simulation with its serial port on TCP, rs6809 with
 --fpga tcp:..., and drives the ICE's HTTP API: wait for a prompt on the

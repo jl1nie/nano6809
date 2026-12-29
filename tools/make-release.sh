@@ -68,7 +68,7 @@ cp $D/$(basename $FS) $DIST/
 
 # FUZIX, in the Windows archive and alone for the others
 Z=$DIST/fuzix6809
-G=https://github.com/jl1nie/rs6809-fpga
+G=https://github.com/jl1nie/nano6809
 mkdir $Z
 cp "$FUZIX_OUT/fuzix6809-games.img" $Z/
 SYS=$(realpath "$FUZIX_OUT/fuzix6809-system.img")
