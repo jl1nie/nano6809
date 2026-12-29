@@ -39,6 +39,7 @@ fn main() {
 ```
 
 - **Native code.** Six classic benchmarks take 16.2 seconds on this board; the same programs in C, from GCC 4.6.4 with `-O2`, take 34.0.
+- **A debugger in the editor.** F8 runs one statement, Ctrl+F8 sets a line to stop at, and F11 shows the 6809 instructions beside the text.
 - **It compiles itself.** The compiler is written in `ku`, and this board has built it from its source.
 - **Modern, but small.** Type inference, `enum` and `match`, no null, checked arrays. `hello.ku` is 635 bytes with `-O2`.
 
@@ -203,7 +204,7 @@ It is a terminal, a VT100 with its line drawing set (`ESC ( 0`), in the font of 
 - The settings (the cog) say what that is: one of your images or the SD card in the board, and the system. An image shows which systems it has; what is on the card cannot be seen from the PC, so choose the one it has (**CamelForth only** types nothing). Card images (`.img`) and bare OS-9 disks (`.dsk`, 256-byte sectors) both work. While the machine runs, a change counts from the next Boot. With the card, **Connect only** joins a running machine without a reset.
 - A switch says whether what the OS writes is saved in the image; **not saved** above the terminal warns that it is not. A second disk (`--disk2`) is chosen beside it.
 - Images of the same name are told apart by their directory and date. When a file is replaced, by a new build for example, the list follows; a machine that still runs from the old file says so, and **Boot** or **Reset** takes the new one.
-- **Images folder** opens `TangNano20K` in your documents. All images in it are in the list by themselves, and new disks are saved there at first.
+- **Images folder** opens `TangNano20K` in your documents. Images that you put there come into the list by themselves (**×** takes one off the list, not the file), and new disks are saved there at first.
 - **Fill in the date and time** in the settings answers the questions of NitrOS-9 and FUZIX at a boot with the PC's time. It is on at first; without it they are yours to answer.
 - **Look inside…** at an image with a NitrOS-9 disk: **Put files into the image…** copies files of the PC into the folder shown (or drop them on the window); tick files to save them on the PC or to delete them. A click opens a folder. Line ends of texts are converted (OS-9 uses CR). The image the machine is using is locked; stop first. The changes go straight into the file: work on a copy.
 - **Make a NitrOS-9 disk…** downloads what is needed, makes the disk where you say, and boots it: see [Disk images](#disk-images). It needs `curl`, which Windows 10 and macOS have. The disk is 1 MB with about half of it free; a second disk gives more room.

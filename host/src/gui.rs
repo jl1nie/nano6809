@@ -285,7 +285,7 @@ fn file_name(p: &Path) -> String {
 /// The release's images, beside the program: the system and its second disk.
 const BUNDLED: [&str; 2] = ["fuzix6809-system.img", "fuzix6809-games.img"];
 
-/// Where the images are kept: all in it are in the list by themselves.
+/// Where the images are kept: all in it come into the list by themselves.
 fn images_folder() -> Option<PathBuf> {
     Some(dirs::document_dir().or_else(dirs::home_dir)?.join("TangNano20K"))
 }
@@ -446,8 +446,9 @@ struct Options {
 struct App {
     engine: Engine,
     items: Vec<Item>,
-    /// All images in it are in the list.
+    /// All images in it are in the list, but for those taken off it.
     folder: Option<PathBuf>,
+    hidden: BTreeSet<String>,
     /// Files there that are no disks, as they were when looked at.
     no_disks: BTreeMap<String, Option<Stamp>>,
     chosen: Option<usize>,
@@ -542,6 +543,7 @@ impl App {
             engine: Engine::new(o.ice_port, move || ctx.request_repaint()),
             items,
             folder: o.folder,
+            hidden: stored("hidden").iter().flat_map(|s| s.lines()).map(Into::into).collect(),
             no_disks: BTreeMap::new(),
             chosen,
             card,
@@ -663,8 +665,10 @@ impl App {
         while let Some(i) = self.items.iter().position(|i| gone(self, &i.path)) {
             self.remove(i);
         }
+        // one that was added again, or is gone, is not hidden any more
+        self.hidden.retain(|p| there.contains(p) && !self.items.iter().any(|i| i.path == *p));
         for p in there {
-            if self.items.iter().any(|i| i.path == p) {
+            if self.hidden.contains(&p) || self.items.iter().any(|i| i.path == p) {
                 continue;
             }
             // one that is still being copied may be a disk later
@@ -992,8 +996,7 @@ impl App {
             let used = busy.contains(&item.path);
             let on = !self.card && self.chosen == Some(i);
             let r = look::row(ui, &label, &item.describe(), on, item.bootable, |ui| {
-                // what is in the folder is in the list
-                if !self.in_folder(&item.path) && look::small(ui, "×", !used).on_hover_text("Take it off this list; the file stays").clicked() {
+                if look::small(ui, "×", !used).on_hover_text("Take it off this list; the file stays. Add an image… brings it back").clicked() {
                     remove = Some(i);
                 }
                 if item.data && !item.fuzix && look::small(ui, "Look inside…", true).on_hover_text("The files of NitrOS-9 in this image: take some out, or put some in").clicked() {
@@ -1013,6 +1016,10 @@ impl App {
             self.over = Over::Files;
         }
         if let Some(i) = remove {
+            // or the folder would bring it back
+            if self.in_folder(&self.items[i].path) {
+                self.hidden.insert(self.items[i].path.clone());
+            }
             self.remove(i);
         }
     }
@@ -1168,7 +1175,7 @@ impl App {
         let folder = self.folder.is_some();
         let button = |ui: &mut egui::Ui| {
             add = ui.button("Add an image…").on_hover_text("NitrOS-9 or FUZIX, .img or .dsk; or drop the file on this window").clicked();
-            open = folder && ui.button("Images folder").on_hover_text("Opens it. All images in it are in this list").clicked();
+            open = folder && ui.button("Images folder").on_hover_text("Opens it. Images that you put there come into this list").clicked();
             make = ui.button("Make a NitrOS-9 disk…").on_hover_text("Level 2 with BASIC09 and TurboKu, from the internet").clicked();
         };
         look::section_with(ui, "Boot from", button, |ui| {
@@ -1577,6 +1584,7 @@ impl eframe::App for App {
         let flag = |b: bool| if b { "1" } else { "0" };
         let images: Vec<String> = self.items.iter().map(|i| format!("{}|{}", flag(i.keep), i.path)).collect();
         storage.set_string("images", images.join("\n"));
+        storage.set_string("hidden", self.hidden.iter().cloned().collect::<Vec<_>>().join("\n"));
         let seconds: Vec<String> = self.items.iter().filter_map(|i| Some(format!("{}|{}", i.path, i.second.as_ref()?))).collect();
         storage.set_string("seconds", seconds.join("\n"));
         let systems: Vec<String> = self.items.iter().filter_map(|i| Some(format!("{}|{}", i.word.as_ref()?, i.path))).collect();
@@ -1711,6 +1719,22 @@ mod tests {
         fn flush(&mut self) {}
     }
 
+    /// Settings that the app saves.
+    #[derive(Default)]
+    struct Saved(BTreeMap<String, String>);
+    impl eframe::Storage for Saved {
+        fn get_string(&self, key: &str) -> Option<String> {
+            self.0.get(key).cloned()
+        }
+        fn set_string(&mut self, key: &str, value: String) {
+            self.0.insert(key.into(), value);
+        }
+        fn remove_string(&mut self, key: &str) {
+            self.0.remove(key);
+        }
+        fn flush(&mut self) {}
+    }
+
     /// With the board, and the date and time not filled in.
     fn window(image: &Path, port: Option<String>, files: bool) -> Harness<'static, App> {
         let o = Options { image: Some(image.to_str().unwrap().into()), disk2: None, start: !files, discard: false, files, settings: false, clock: false, emulator: false, flash: false, nitros9: false, port, ice_port: 0, boot: None, color: None, typed: None, screenshot: None, after: 0.0, folder: None };
@@ -1783,7 +1807,8 @@ mod tests {
         std::fs::write(dir.join("a.dsk"), &boots).unwrap();
         std::fs::write(dir.join("half.img"), b"not yet").unwrap();
         std::fs::write(dir.join("readme.txt"), b"no").unwrap();
-        let o = Options { image: None, disk2: None, start: false, discard: false, files: false, settings: false, clock: false, emulator: true, flash: false, nitros9: false, port: None, ice_port: 0, boot: None, color: None, typed: None, screenshot: None, after: 0.0, folder: Some(dir.clone()) };
+        let options = || Options { image: None, disk2: None, start: false, discard: false, files: false, settings: false, clock: false, emulator: true, flash: false, nitros9: false, port: None, ice_port: 0, boot: None, color: None, typed: None, screenshot: None, after: 0.0, folder: Some(dir.clone()) };
+        let o = options();
         let mut h = Harness::builder().with_size([1100.0, 640.0]).build_eframe(|cc| App::new(cc, o));
         h.run_steps(2);
         assert_eq!(named(&h), ["a.dsk"]);
@@ -1810,14 +1835,34 @@ mod tests {
             std::fs::remove_file(dir.join(n)).unwrap();
         }
         h.state_mut().look_in_folder();
-        // no way to take one off the list but to take it out of the folder
+        // one taken off the list stays off, also at the next start; its file stays
         click(&mut h, "Settings");
-        assert!(h.query_by_label("×").is_none() && h.query_by_label("Images folder").is_some());
+        assert!(h.query_by_label("Images folder").is_some());
+        h.query_all_by_label("×").nth(1).unwrap().click();
+        h.run_steps(2);
+        h.state_mut().look_in_folder();
+        assert_eq!(named(&h), ["a.dsk", "half.img"]);
+        assert!(dir.join("b.dsk").is_file());
+        let mut saved = Saved::default();
+        eframe::App::save(h.state_mut(), &mut saved);
+        let saved: &'static Saved = Box::leak(Box::new(saved));
+        let next = Harness::builder().build_eframe(|cc| {
+            cc.storage = Some(saved);
+            App::new(cc, options())
+        });
+        assert_eq!(named(&next), ["a.dsk", "half.img"]);
+        drop(next);
+        // until it is added again
+        h.state_mut().add(vec![dir.join("b.dsk")]);
+        h.state_mut().look_in_folder();
+        assert_eq!(named(&h), ["a.dsk", "half.img", "b.dsk"]);
+        assert!(h.state().hidden.is_empty());
+        h.state_mut().chosen = Some(0);
         std::fs::remove_file(dir.join("a.dsk")).unwrap();
         h.state_mut().look_in_folder();
         h.run_steps(2);
-        assert_eq!(named(&h), ["b.dsk", "half.img"]);
-        assert_eq!(h.state().chosen, Some(0));
+        assert_eq!(named(&h), ["half.img", "b.dsk"]);
+        assert_eq!(h.state().chosen, Some(1));
         drop(h);
         // one of the list that was moved there
         let list = format!("0|{}", old.join("b.dsk").display());
