@@ -111,7 +111,7 @@ class Noise:
 
 
 class Program:
-    """tn20k on the image, its console kept."""
+    """nano6809-cli on the image, its console kept."""
 
     def __init__(self, path, port, image, script, *args):
         self.text, self.script = b"", tempfile.NamedTemporaryFile("w", suffix=".tsv")
@@ -213,7 +213,7 @@ def ice(p):
 
 
 def main():
-    what, sim_path, tn20k, src = sys.argv[1:5]
+    what, sim_path, cli, src = sys.argv[1:5]
     t0, extra = time.time(), ""
     with tempfile.TemporaryDirectory() as d:
         img = f"{d}/disk.img"
@@ -222,28 +222,28 @@ def main():
             if what in ("boot", "noise"):
                 script = "".join(ln for ln in open(f"{HERE}/nitros9-basic09.tsv") if not ln.startswith("CamelForth"))
                 noise = Noise(sim.port) if what == "noise" else None
-                extra = Program(tn20k, noise.port if noise else sim.port, img, script, "--until", "\n42").ends()
+                extra = Program(cli, noise.port if noise else sim.port, img, script, "--until", "\n42").ends()
                 if noise:
                     assert noise.hurt > 5
                     extra += f", {noise.hurt} frames damaged"
             elif what == "ice":
-                p = Program(tn20k, sim.port, img, DATE)
+                p = Program(cli, sim.port, img, DATE)
                 try:
                     ice(p)
                 finally:
                     p.kill()
             elif what == "write":
-                p = Program(tn20k, sim.port, img, DATE + "OS9:\techo hello from the pc disk >t1\n")
+                p = Program(cli, sim.port, img, DATE + "OS9:\techo hello from the pc disk >t1\n")
                 p.wait(b">t1")
                 time.sleep(0.3)     # in the middle of it
                 p.kill()
                 time.sleep(1)
-                extra = Program(tn20k, sim.port, img, "\t\nOS9:\tlist t1\n", "--no-reset", "--until", "\nhello from the pc disk").ends()
+                extra = Program(cli, sim.port, img, "\t\nOS9:\tlist t1\n", "--no-reset", "--until", "\nhello from the pc disk").ends()
             else:
                 sys.exit(__doc__)
         if what == "write":
             with Sim(sim_path) as sim:
-                Program(tn20k, sim.port, img, DATE + "OS9:\tlist t1\n", "--until", "\nhello from the pc disk").ends()
+                Program(cli, sim.port, img, DATE + "OS9:\tlist t1\n", "--until", "\nhello from the pc disk").ends()
         same = open(img, "rb").read() == open(src, "rb").read()
         assert same == (what != "write"), "the image"
     print(f"{what}: ok ({extra}), {time.time() - t0:.0f} s")

@@ -10,6 +10,6 @@ m68k/rom/*.bin
 __pycache__/
 host/target/
 dist/
-# made by tn20k-gui: has BASIC09, not for others
+# made by nano6809: has BASIC09, not for others
 *.dsk
 !host/nitros9/turboku.dsk

@@ -31,12 +31,12 @@ jobs:
       - run: cargo test --release --locked --features gui
       - if: matrix.name != ''
         env:
-          N: tn20k-${{ matrix.name }}
+          N: nano6809-${{ matrix.name }}
         run: |
           rustup target add ${{ matrix.target }}
           cargo build --release --locked --features gui --bins --target ${{ matrix.target }}
           mkdir -p "$N/LICENSES"
-          cp target/${{ matrix.target }}/release/tn20k target/${{ matrix.target }}/release/tn20k-gui "$N/"
+          cp target/${{ matrix.target }}/release/nano6809-cli target/${{ matrix.target }}/release/nano6809 "$N/"
           cp ../tools/release-readme-unix.txt "$N/README.txt"
           cp ../LICENSE "$N/LICENSES/GPL-3.0.txt"
           cp ../common/LICENSE.spleen "$N/LICENSES/spleen.txt"
@@ -44,15 +44,15 @@ jobs:
           python3 ../tools/licenses.py ${{ matrix.target }} > "$N/LICENSES/THIRD-PARTY.txt"
           if [ "$RUNNER_OS" = macOS ]; then
             # does not run here; Apple silicon only starts signed programs
-            file "$N/tn20k" "$N/tn20k-gui"
-            [ "$(lipo -archs "$N/tn20k")" = arm64 ]
-            codesign -v "$N/tn20k" "$N/tn20k-gui"
+            file "$N/nano6809-cli" "$N/nano6809"
+            [ "$(lipo -archs "$N/nano6809-cli")" = arm64 ]
+            codesign -v "$N/nano6809-cli" "$N/nano6809"
           else
-            "$N/tn20k" --help | head -1
+            "$N/nano6809-cli" --help | head -1
           fi
           tar czf "../$N.tar.gz" "$N"
       - if: matrix.name != ''
         uses: actions/upload-artifact@v4
         with:
-          name: tn20k-${{ matrix.name }}
-          path: tn20k-${{ matrix.name }}.tar.gz
+          name: nano6809-${{ matrix.name }}
+          path: nano6809-${{ matrix.name }}.tar.gz

@@ -1793,6 +1793,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "nano6809"
+version = "0.1.5"
+dependencies = [
+ "cc",
+ "chrono",
+ "crossterm",
+ "dirs",
+ "eframe",
+ "egui_kittest",
+ "libloading",
+ "rfd",
+ "rs6809",
+ "serialport",
+ "sha2",
+ "vt100",
+]
+
+[[package]]
 name = "ndk"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3002,24 +3020,6 @@ dependencies = [
  "quick-error",
  "weezl",
  "zune-jpeg",
-]
-
-[[package]]
-name = "tn20k"
-version = "0.1.5"
-dependencies = [
- "cc",
- "chrono",
- "crossterm",
- "dirs",
- "eframe",
- "egui_kittest",
- "libloading",
- "rfd",
- "rs6809",
- "serialport",
- "sha2",
- "vt100",
 ]
 
 [[package]]

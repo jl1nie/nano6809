@@ -2,7 +2,7 @@
 //! second opinion: OS9_TOOL=.../os9 RBF_IMAGES=a.img:b.dsk cargo test
 use std::collections::BTreeMap;
 use std::process::Command;
-use tn20k::rbf::*;
+use nano6809::rbf::*;
 
 const DATE: [u8; 5] = [126, 12, 24, 22, 0];
 
@@ -105,7 +105,7 @@ fn exercise(path: &str, seed: u64) {
 }
 
 fn temp(name: &str) -> String {
-    std::env::temp_dir().join(format!("tn20k-{}-{name}", std::process::id())).to_str().unwrap().into()
+    std::env::temp_dir().join(format!("nano6809-{}-{name}", std::process::id())).to_str().unwrap().into()
 }
 
 fn on(name: &str, image: Vec<u8>, seed: u64) {

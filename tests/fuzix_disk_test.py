@@ -22,9 +22,9 @@ FMOD = 512 + 210        # s_fmod in the superblock: 1 dirty, 2 clean
 
 
 def main():
-    what, sim, tn20k, system, games = sys.argv[1:6]
+    what, sim, cli, system, games = sys.argv[1:6]
     t0 = time.time()
-    script = ""         # tn20k answers for the date and time
+    script = ""         # nano6809-cli answers for the date and time
     if what == "dirty":
         script += "Continue? \ty\nRebuild free list? \ty\n"
     script += "login:\troot\nWelcome to FUZIX.\tmount; echo hello >/usr/games/t1; cat /usr/games/t1; echo end-$?\n"
@@ -48,7 +48,7 @@ def main():
         sim = os.path.abspath(sim)
         board = subprocess.Popen([sim, "-t", str(port)], cwd=os.path.dirname(sim), stderr=subprocess.DEVNULL)
         time.sleep(0.5)
-        args = [tn20k, "--port", f"tcp:127.0.0.1:{port}", "--disk", a, "--ice-port", str(ice), "--script", d + "/s.tsv"]
+        args = [cli, "--port", f"tcp:127.0.0.1:{port}", "--disk", a, "--ice-port", str(ice), "--script", d + "/s.tsv"]
         if what != "one":
             args += ["--disk2", b]
         p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

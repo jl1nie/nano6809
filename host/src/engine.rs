@@ -7,10 +7,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use crate::iss::Iss;
-use tn20k::board::{Board, Port};
-use tn20k::charset::Charset;
-use tn20k::image::Image;
-use tn20k::link::{find_port, ice_door, Clock, Input, Typist};
+use nano6809::board::{Board, Port};
+use nano6809::charset::Charset;
+use nano6809::image::Image;
+use nano6809::link::{find_port, ice_door, Clock, Input, Typist};
 
 pub enum Cmd {
     Start(Start),

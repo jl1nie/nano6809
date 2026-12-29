@@ -1,5 +1,5 @@
 #!/bin/sh
-# turboku-dsk.sh [TURBOKU]: host/nitros9/turboku.dsk, which tn20k-gui puts on the
+# turboku-dsk.sh [TURBOKU]: host/nitros9/turboku.dsk, which nano6809 puts on the
 # NitrOS-9 disks that it makes: the ku compiler, TurboKu, two games and the
 # examples. TURBOKU: a clone of https://github.com/jl1nie/turboku, whose commit
 # must be pushed. After a change there run this, and commit the disk.

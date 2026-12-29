@@ -1,11 +1,11 @@
-# rs6809-fpga: the Tang Nano 20K machines of rs6809.
+# nano6809: the Tang Nano 20K machines of rs6809.
 #
 #   make rom6809 ROM=path/to/6809M.bin   the 6809 boot ROM (NitrOS-9 kit) -> m6809/rom6809.hex
 #   make rom68k                          the 68000 boot ROM and ICE stub   -> m68k/rom/*.hex
 #   make sim                             Verilator models of both machines (sim/build/sim_mc09, sim_t68k)
 #   make testfuzix6809 FUZIX6809=DIR     FUZIX (from fuzix6809/build.sh DIR) mounts its second disk, in the simulation
 #   make testterm                        the HDMI console's terminal against pyte (pip install pyte)
-#   make host                            the PC program (console, disk, ICE door): host/target/release/tn20k
+#   make host                            the PC program (console, disk, ICE door): host/target/release/nano6809-cli
 #   make testdisk                        NitrOS-9 from a disk on the PC, in the simulation
 #   make test6809 SD6809=...             NitrOS-9 + BASIC09 in the simulation (prints 42)
 #   make test6809l2 SD6809L2=...         NitrOS-9 Level 2: mfree (952k), then cc1 hello.c (Hello from C: 42)
@@ -44,11 +44,11 @@ testhost:
 testdisk: host
 	$(MAKE) -C sim sdisk
 	for s in 1 2 3; do sim/build/sim_sdisk $$s || exit 1; done
-	for t in boot noise write ice; do python3 tests/serial_disk_test.py $$t sim/build/sim_mc09 host/target/release/tn20k $(SD6809) || exit 1; done
+	for t in boot noise write ice; do python3 tests/serial_disk_test.py $$t sim/build/sim_mc09 host/target/release/nano6809-cli $(SD6809) || exit 1; done
 
 # the three at once: each waits for a simulator of its own
 testfuzix6809: host
-	for t in two one dirty; do python3 tests/fuzix_disk_test.py $$t sim/build/sim_mc09 host/target/release/tn20k $(FUZIX6809)/fuzix6809-system.img $(FUZIX6809)/fuzix6809-games.img & p="$$p $$!"; done; \
+	for t in two one dirty; do python3 tests/fuzix_disk_test.py $$t sim/build/sim_mc09 host/target/release/nano6809-cli $(FUZIX6809)/fuzix6809-system.img $(FUZIX6809)/fuzix6809-games.img & p="$$p $$!"; done; \
 	r=0; for i in $$p; do wait $$i || r=1; done; exit $$r
 
 testterm:

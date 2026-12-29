@@ -1,4 +1,4 @@
-//! tn20k - the PC's side of the Tang Nano 20K's USB serial port: console,
+//! nano6809-cli - the PC's side of the Tang Nano 20K's USB serial port: console,
 //! disk and a door for the ICE, all at once. See HELP.
 //! GPL-3.0-or-later.
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
@@ -7,19 +7,19 @@ use std::io::{self, Write};
 use std::net::TcpStream;
 use std::process::ExitCode;
 use std::sync::mpsc::{channel, Receiver, Sender};
-use tn20k::board::{Board, Port, BASE_BAUD};
-use tn20k::charset::{cp437, Charset};
-use tn20k::image::Image;
-use tn20k::link::{find_port, function_key, ice_door, load_script, Clock, Input, Typist};
-use tn20k::rbf::{boot_word, new_disk, same_file};
+use nano6809::board::{Board, Port, BASE_BAUD};
+use nano6809::charset::{cp437, Charset};
+use nano6809::image::Image;
+use nano6809::link::{find_port, function_key, ice_door, load_script, Clock, Input, Typist};
+use nano6809::rbf::{boot_word, new_disk, same_file};
 
 const HELP: &str = "\
-tn20k - console, disk and ICE door over the Tang Nano 20K's USB serial port
+nano6809-cli - console, disk and ICE door over the Tang Nano 20K's USB serial port
 
-  tn20k --disk multicomp09-level2.img     boot NitrOS-9 from the image
-  tn20k --disk fuzix6809-sd.img           the same with FUZIX
-  tn20k                                   only a terminal (disk: the SD card)
-  tn20k --list                            the serial ports
+  nano6809-cli --disk multicomp09-level2.img     boot NitrOS-9 from the image
+  nano6809-cli --disk fuzix6809-sd.img           the same with FUZIX
+  nano6809-cli                                   only a terminal (disk: the SD card)
+  nano6809-cli --list                            the serial ports
 
 The board reads and writes the image in place of the SD card, so no card is
 needed; the image is laid out as the card, sector 0 first. With --disk the
@@ -220,7 +220,7 @@ fn flash(o: Options) -> Result<(), String> {
     if let Some(f) = &o.save_flash {
         // before the board is touched: never over a file that is there
         let mut out = std::fs::File::create_new(f).map_err(|e| format!("{f}: {e}"))?;
-        let end = tn20k::flash::save(&mut show).and_then(|d| out.write_all(&d));
+        let end = nano6809::flash::save(&mut show).and_then(|d| out.write_all(&d));
         if end.is_err() {
             let _ = std::fs::remove_file(f);
         }
@@ -229,7 +229,7 @@ fn flash(o: Options) -> Result<(), String> {
     }
     if let Some(f) = &o.write_flash {
         let data = std::fs::read(f).map_err(|e| format!("{f}: {e}"))?;
-        tn20k::flash::write(&data, &mut show).map_err(|e| format!("{f}: {e}"))?;
+        nano6809::flash::write(&data, &mut show).map_err(|e| format!("{f}: {e}"))?;
         eprintln!("\r{:30}\n[{f} is in the flash; the FPGA started from it]", "");
     }
     Ok(())
@@ -320,7 +320,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("tn20k: {e}");
+            eprintln!("nano6809-cli: {e}");
             ExitCode::FAILURE
         }
     }

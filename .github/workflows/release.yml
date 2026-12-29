@@ -41,7 +41,7 @@ jobs:
           if ($blocks.Count -ne 2 -or $blocks[0] -ne $blocks[1]) { throw "the manuals differ" }
           $exe = "$PWD/host/target/x86_64-pc-windows-msvc/release"
           Set-Location (New-Item -ItemType Directory "$env:RUNNER_TEMP/a card")
-          Copy-Item "$exe/tn20k.exe" .
+          Copy-Item "$exe/nano6809-cli.exe" .
           $system = New-Object byte[] 136323072; $games = New-Object byte[] 4194304
           $r = New-Object Random 1; $r.NextBytes($system); $r.NextBytes($games)
           [IO.File]::WriteAllBytes("$PWD/fuzix6809-system.img", $system)
@@ -50,12 +50,12 @@ jobs:
           # what dd makes of them
           $s = [IO.File]::Create("$PWD/want.img"); $s.Write($system, 0, 266240 * 512); $s.Write($games, 0, $games.Length); $s.Close()
           if ((Get-FileHash card.img).Hash -ne (Get-FileHash want.img).Hash) { throw "card.img is wrong" }
-          .\tn20k.exe --list
+          .\nano6809-cli.exe --list
           if ($LASTEXITCODE -ne 0) { throw "--list" }
       - uses: actions/upload-artifact@v4
         with:
           name: windows-programs
-          path: host/target/x86_64-pc-windows-msvc/release/tn20k*.exe
+          path: host/target/x86_64-pc-windows-msvc/release/nano6809*.exe
 
   files:
     needs: windows
@@ -106,7 +106,7 @@ jobs:
       - name: FUZIX starts on the emulator, and ku compiles there
         run: |
           sudo apt-get update && sudo apt-get install -y libudev-dev libxkbcommon-dev libwayland-dev
-          cd host && TN20K_KU=1 TN20K_IMAGE=$PWD/../dist/fuzix6809/fuzix6809-system.img cargo test --release --locked --features gui --bin tn20k-gui the_systems_of_an_image_start
+          cd host && TN20K_KU=1 TN20K_IMAGE=$PWD/../dist/fuzix6809/fuzix6809-system.img cargo test --release --locked --features gui --bin nano6809 the_systems_of_an_image_start
       - uses: actions/upload-artifact@v4
         with:
           name: release-files
@@ -130,13 +130,13 @@ jobs:
           path: all
       - uses: actions/download-artifact@v4
         with:
-          pattern: tn20k-*
+          pattern: nano6809-*
           merge-multiple: true
           path: all
       - run: |
           sh tools/pack-unix.sh all | tee -a "$GITHUB_STEP_SUMMARY"
-          mkdir try && tar xzf all/tn20k-linux-x64.tar.gz -C try && ls -lR try | head -40
-          try/tn20k-linux-x64/tn20k --help | head -1
+          mkdir try && tar xzf all/nano6809-linux-x64.tar.gz -C try && ls -lR try | head -40
+          try/nano6809-linux-x64/nano6809-cli --help | head -1
       - uses: actions/upload-artifact@v4
         with:
           name: release

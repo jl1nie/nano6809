@@ -1,4 +1,4 @@
-//! tn20k-gui - a window for the Tang Nano 20K's 6809 machine: the disk images,
+//! nano6809 - a window for the Tang Nano 20K's 6809 machine: the disk images,
 //! the console, and the files inside the images. GPL-3.0-or-later.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod engine;
@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
-use tn20k::rbf::{boot_words, is_fuzix_disk, from_os9_text, looks_like_text, make_name, new_disk, to_os9_text, Entry, Volume, FILE_ATTR};
+use nano6809::rbf::{boot_words, is_fuzix_disk, from_os9_text, looks_like_text, make_name, new_disk, to_os9_text, Entry, Volume, FILE_ATTR};
 
 const AMBER: Color32 = Color32::from_rgb(0xff, 0xb0, 0x00);
 const BRIGHT: Color32 = Color32::from_rgb(0xff, 0xe0, 0x90);
@@ -125,7 +125,7 @@ fn key_bytes(e: &egui::Event) -> Option<(Vec<u8>, bool)> {
             Key::PageDown => b"\x1b[6~",
             k if k.name().len() > 1 && k.name().starts_with('F') => {
                 let n = k.name()[1..].parse().ok()?;
-                return tn20k::link::function_key(n, modifiers.shift, modifiers.alt, modifiers.ctrl).map(|s| (s, false));
+                return nano6809::link::function_key(n, modifiers.shift, modifiers.alt, modifiers.ctrl).map(|s| (s, false));
             }
             k if modifiers.ctrl && !modifiers.alt => {
                 let n = k.name().as_bytes();
@@ -1215,7 +1215,7 @@ impl App {
                         }
                     });
                     if r.response.labelled_by(label.id).clicked() {
-                        self.ports = tn20k::link::ports();
+                        self.ports = nano6809::link::ports();
                     }
                     ui.checkbox(&mut self.slow, "Slow (115200)").on_hover_text("If the fast line fails");
                     if ui.button("Write the board's flash…").on_hover_text("Once, to make the board the 6809 machine").clicked() {
@@ -1592,7 +1592,7 @@ impl eframe::App for App {
     }
 }
 
-/// tn20k-gui [IMAGE] and, mainly for tests, the options below.
+/// nano6809 [IMAGE] and, mainly for tests, the options below.
 fn options() -> Result<Options, String> {
     let mut o = Options { image: None, disk2: None, start: false, discard: false, files: false, settings: false, clock: false, emulator: false, flash: false, nitros9: false, port: None, ice_port: 6820, boot: None, color: None, typed: None, screenshot: None, after: 10.0, folder: None };
     let mut args = std::env::args().skip(1);
@@ -1626,13 +1626,28 @@ fn options() -> Result<Options, String> {
     Ok(o)
 }
 
+/// The window's title, and where the settings are kept.
+const NAME: &str = "Nano6809";
+/// Up to v0.1.4.
+const OLD_NAME: &str = "Tang Nano 20K - 6809";
+
+/// The first start under the new name goes on with the old one's settings.
+fn keep_settings(old: &Path, new: &Path) {
+    let (old, to) = (old.join("app.ron"), new.join("app.ron"));
+    if old.is_file() && !to.exists() {
+        if let Err(e) = std::fs::create_dir_all(new).and_then(|_| std::fs::copy(&old, &to)) {
+            eprintln!("nano6809: the settings of before are not taken over: {e}");
+        }
+    }
+}
+
 fn main() -> eframe::Result {
     // this program again, for nitros9.rs
     if std::env::args().nth(1).as_deref() == Some("--lwasm") {
         nitros9::assembler(std::env::args().skip(2));
     }
     let o = options().unwrap_or_else(|e| {
-        eprintln!("tn20k-gui: {e}");
+        eprintln!("nano6809: {e}");
         std::process::exit(2);
     });
     let native = eframe::NativeOptions {
@@ -1640,7 +1655,10 @@ fn main() -> eframe::Result {
         persist_window: o.screenshot.is_none(),
         ..Default::default()
     };
-    eframe::run_native("Tang Nano 20K - 6809", native, Box::new(|cc| Ok(Box::new(App::new(cc, o)))))
+    if let (Some(old), Some(new)) = (eframe::storage_dir(OLD_NAME), eframe::storage_dir(NAME)) {
+        keep_settings(&old, &new);
+    }
+    eframe::run_native(NAME, native, Box::new(|cc| Ok(Box::new(App::new(cc, o)))))
 }
 
 #[cfg(test)]
@@ -1649,8 +1667,8 @@ mod tests {
     use egui_kittest::{kittest::Queryable, Harness};
     use std::io::{Read, Write};
     use std::sync::mpsc::{channel, Receiver, Sender};
-    use tn20k::proto::{self, *};
-    use tn20k::rbf::blank;
+    use nano6809::proto::{self, *};
+    use nano6809::rbf::blank;
 
     /// Answers like the board does, and hands on what is typed.
     fn fake_board(hellos: Option<Sender<u8>>) -> (String, Receiver<u8>) {
@@ -1704,7 +1722,7 @@ mod tests {
     }
 
     fn temp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("tn20k-gui-{}-{name}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("nano6809-{}-{name}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         d
     }
@@ -1712,6 +1730,24 @@ mod tests {
     fn names(p: &Path) -> Vec<String> {
         let v = Volume::open(p.to_str().unwrap()).unwrap();
         v.list(v.root()).unwrap().into_iter().map(|e| e.name).collect()
+    }
+
+    #[test]
+    fn the_settings_of_the_old_name_are_kept() {
+        let d = std::env::temp_dir().join(format!("nano6809-{}-names", std::process::id()));
+        let (old, new) = (d.join("old"), d.join("new"));
+        keep_settings(&old, &new);
+        assert!(!new.exists());
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("app.ron"), "1").unwrap();
+        keep_settings(&old, &new);
+        assert_eq!(std::fs::read(new.join("app.ron")).unwrap(), b"1");
+        // only once, and the old ones stay
+        std::fs::write(old.join("app.ron"), "2").unwrap();
+        keep_settings(&old, &new);
+        assert_eq!(std::fs::read(new.join("app.ron")).unwrap(), b"1");
+        assert_eq!(std::fs::read(old.join("app.ron")).unwrap(), b"2");
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]

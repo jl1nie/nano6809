@@ -1,7 +1,7 @@
 //! pack DIR DATE OUT.dsk: a disk of OS-9 with the files of DIR, those of CMDS
 //! as programs. For tools/turboku-dsk.sh. DATE: YYYY-MM-DD, for every file.
 use std::path::Path;
-use tn20k::rbf::{to_os9_text, Volume, FILE_ATTR, PROGRAM_ATTR};
+use nano6809::rbf::{to_os9_text, Volume, FILE_ATTR, PROGRAM_ATTR};
 
 fn put(v: &mut Volume, dir: u32, from: &Path, date: [u8; 5], attr: u8) -> std::io::Result<()> {
     let mut all = std::fs::read_dir(from)?.map(|e| e.map(|e| e.path())).collect::<Result<Vec<_>, _>>()?;

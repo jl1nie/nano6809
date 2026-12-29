@@ -316,7 +316,7 @@ fn loader(args: &[&str]) -> io::Result<()> {
 
 #[cfg(not(windows))]
 fn temporary() -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("tn20k-flash-{}.bin", std::process::id()))
+    std::env::temp_dir().join(format!("nano6809-flash-{}.bin", std::process::id()))
 }
 
 #[cfg(not(windows))]
