@@ -167,6 +167,8 @@ pub struct Iss {
     hz: u64,
     /// The CPU's cycle of the timer's next tick.
     tick: u64,
+    /// Cycles that the CPU only waited for an interrupt: they cost nothing here.
+    waited: u64,
 }
 
 impl Iss {
@@ -175,7 +177,7 @@ impl Iss {
         // its own disk is not used
         let m = Machine::multicomp_with_ram(ROM, File::open(path)?, 1 << 20)?;
         let soc = Soc::new(m, image);
-        let mut iss = Iss { cpu: Cpu::default(), soc, keys: VecDeque::new(), last: Instant::now(), hz: 0, tick: 0 };
+        let mut iss = Iss { cpu: Cpu::default(), soc, keys: VecDeque::new(), last: Instant::now(), hz: 0, tick: 0, waited: 0 };
         iss.set_clock(mhz);
         iss.reset();
         Ok(iss)
@@ -187,6 +189,7 @@ impl Iss {
         (self.soc.lba, self.soc.mode) = (0, Sd::Ready);
         self.soc.look_at_map();
         self.cpu = Cpu::default();
+        self.waited = 0;
         self.cpu.reset(&mut self.soc);
         self.tick = self.soc.m.tick_cycles;
         self.last = Instant::now();
@@ -204,9 +207,9 @@ impl Iss {
         self.keys.extend(k);
     }
 
-    /// Since the reset.
-    pub fn cycles(&self) -> u64 {
-        self.cpu.cycles
+    /// Since the reset: all, and those of them in which the CPU only waited.
+    pub fn cycles(&self) -> (u64, u64) {
+        (self.cpu.cycles, self.waited)
     }
 
     pub fn counts(&self) -> (u64, u64) {
@@ -248,7 +251,9 @@ impl Iss {
             if !(irq && self.cpu.interrupt(&mut self.soc, true, false, false)) {
                 if self.cpu.waiting() != 0 {
                     // nothing happens before the timer
-                    self.cpu.cycles = self.tick.min(end);
+                    let to = self.tick.min(end);
+                    self.waited += to - self.cpu.cycles;
+                    self.cpu.cycles = to;
                 } else {
                     self.cpu.step(&mut self.soc).map_err(|e| io::Error::other(e.to_string()))?;
                 }

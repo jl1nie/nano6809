@@ -106,7 +106,7 @@ The window is the machine's terminal, a VT100. Click it and type. What Boot woul
 | **Go on** | After Stop, with an image on the board: continues where it stopped, without a reset |
 | **Connect only** | With the SD card: joins a machine that runs already, without a reset |
 | **not saved** | What the OS writes is lost at Stop, as the settings say so |
-| **6.5 MHz** | The emulator's real speed. Amber: this computer cannot keep up with the clock chosen |
+| **6.5 MHz** | The emulator's real speed. Amber: this computer cannot keep up with the clock chosen. **idle**: with a faster clock than the board's, while the 6809 only waits, for a key for example |
 | the cog | The settings |
 
 ### The settings
