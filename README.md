@@ -38,10 +38,10 @@ fn main() {
 }
 ```
 
-- **Native code.** Six classic benchmarks take 16.2 seconds on this board; the same programs in C, from GCC 4.6.4 with `-O2`, take 34.0.
-- **A debugger in the editor.** F8 runs one statement, Ctrl+F8 sets a line to stop at, and F11 shows the 6809 instructions beside the text.
+- **Native code.** Six classic benchmarks take 15.8 seconds at the speed of this board; the same programs in C, from GCC 4.6.4 with `-O2`, take 34.0.
+- **A debugger in the editor.** F8 runs one statement, Ctrl+F8 sets a line to stop at, and F11 shows the 6809 instructions beside the text, with their cycles.
 - **It compiles itself.** The compiler is written in `ku`, and this board has built it from its source.
-- **Modern, but small.** Type inference, `enum` and `match`, no null, checked arrays. `hello.ku` is 635 bytes with `-O2`.
+- **Modern, but small.** Type inference, `enum` and `match`, no null, checked arrays. `hello.ku` is 628 bytes with `-O2`.
 
 On FUZIX: `cd /usr/src/ku/examples`, then `tku hello.ku`. On NitrOS-9: `chd /dd/examples`, then `tku hello.ku`. The language, a tour and the source are at **<https://github.com/jl1nie/turboku>**.
 
